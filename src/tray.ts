@@ -1,4 +1,4 @@
-import { ITEMS, ITEM_KINDS, TRAY_AREA_CAP, type Difficulty, type ItemKind } from './config';
+import { GRADES, ITEMS, ITEM_KINDS, TRAY_AREA_CAP, type Difficulty, type ItemKind } from './config';
 
 export type Loadout = Partial<Record<ItemKind, number>>;
 
@@ -44,9 +44,6 @@ const SLOSH_OMEGA = 9;
 const SLOSH_DAMP = 0.1;
 const SLOSH_LIMIT = 0.4;
 
-export const EASY = { springOmega: 6, springZeta: 0.5, coupling: 0.28, inertial: 0.12 };
-export const HARD = { maxTilt: 0.5, response: 9, inertial: 0.55 };
-
 export function loadoutArea(lo: Loadout): number {
   let a = 0;
   for (const k of ITEM_KINDS) a += (lo[k] ?? 0) * ITEMS[k].area;
@@ -66,8 +63,7 @@ export class Tray {
   items: TrayItem[] = [];
   tiltX = 0;
   tiltZ = 0;
-  private tvx = 0;
-  private tvz = 0;
+  private clock = 0;
   slopeX = 0;
   slopeZ = 0;
   private accX = 0;
@@ -76,7 +72,7 @@ export class Tray {
   spilledJuice = 0;
   lostItems = 0;
 
-  constructor(public mode: Difficulty = 'easy') {}
+  constructor(public mode: Difficulty = 'latt') {}
 
   get hasCargo(): boolean {
     return this.items.length > 0;
@@ -84,7 +80,7 @@ export class Tray {
 
   clear(): void {
     this.items = [];
-    this.tiltX = this.tiltZ = this.tvx = this.tvz = 0;
+    this.tiltX = this.tiltZ = 0;
     this.slopeX = this.slopeZ = this.accX = this.accZ = 0;
   }
 
@@ -158,17 +154,19 @@ export class Tray {
   }
 
   kick(dx: number, dz: number, strength: number): void {
+    const g = GRADES[this.mode];
+    const power = strength * g.impulse;
     for (const it of this.items) {
-      const v = strength * (0.6 + Math.random() * 0.8);
+      const v = power * (0.6 + Math.random() * 0.8);
       it.vx += dx * v;
       it.vz += dz * v;
       if (it.kind === 'julmust') {
-        it.svx += dx * strength * 4;
-        it.svz += dz * strength * 4;
+        it.svx += dx * power * 4;
+        it.svz += dz * power * 4;
       }
     }
-    this.tvx += dx * strength * 1.2;
-    this.tvz += dz * strength * 1.2;
+    this.tiltX += dx * power * 0.14;
+    this.tiltZ += dz * power * 0.14;
   }
 
   counts(): Record<ItemKind, number> {
@@ -201,26 +199,17 @@ export class Tray {
     this.accX += (ax - this.accX) * k;
     this.accZ += (az - this.accZ) * k;
 
-    let sx: number;
-    let sz: number;
-    if (this.mode === 'easy') {
-      const w = EASY.springOmega;
-      const z = EASY.springZeta;
-      const tx = (-EASY.coupling * this.accX) / G;
-      const tz = (-EASY.coupling * this.accZ) / G;
-      this.tvx += (w * w * (tx - this.tiltX) - 2 * z * w * this.tvx) * dt;
-      this.tvz += (w * w * (tz - this.tiltZ) - 2 * z * w * this.tvz) * dt;
-      this.tiltX += this.tvx * dt;
-      this.tiltZ += this.tvz * dt;
-      sx = this.tiltX + (-this.accX / G) * EASY.inertial;
-      sz = this.tiltZ + (-this.accZ / G) * EASY.inertial;
-    } else {
-      const kk = 1 - Math.exp(-dt * HARD.response);
-      this.tiltX += (tinX * HARD.maxTilt - this.tiltX) * kk;
-      this.tiltZ += (tinZ * HARD.maxTilt - this.tiltZ) * kk;
-      sx = this.tiltX + (-this.accX / G) * HARD.inertial;
-      sz = this.tiltZ + (-this.accZ / G) * HARD.inertial;
-    }
+    const g = GRADES[this.mode];
+    this.clock += dt;
+    const wobX = g.wobble * (Math.sin(this.clock * 1.7) + 0.6 * Math.sin(this.clock * 3.1 + 1.3));
+    const wobZ = g.wobble * (Math.sin(this.clock * 1.3 + 2.1) + 0.6 * Math.sin(this.clock * 2.6));
+    const kk = 1 - Math.exp(-dt * g.response);
+    const targetX = (-g.lean * this.accX) / G + tinX * g.maxTilt + wobX;
+    const targetZ = (-g.lean * this.accZ) / G + tinZ * g.maxTilt + wobZ;
+    this.tiltX += (targetX - this.tiltX) * kk;
+    this.tiltZ += (targetZ - this.tiltZ) * kk;
+    let sx = this.tiltX + (-this.accX / G) * g.inertial;
+    let sz = this.tiltZ + (-this.accZ / G) * g.inertial;
     const sm = Math.hypot(sx, sz);
     if (sm > 1.2) {
       sx *= 1.2 / sm;
@@ -295,7 +284,7 @@ export class Tray {
         const nz = it.z / d;
         const vn = it.vx * nx + it.vz * nz;
         const outward = sx * nx + sz * nz;
-        const edge = P.edge * (this.mode === 'easy' ? 1.15 : 1);
+        const edge = P.edge * g.edge;
         if (vn > P.escape || outward > edge) {
           items.splice(i, 1);
           this.lostItems++;

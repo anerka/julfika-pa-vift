@@ -1,33 +1,20 @@
 import * as THREE from 'three';
 import {
-  CELL,
   DESKS,
   DOG_BASKET,
   JUNCTION,
   KITCHEN_PC,
   KITCHEN_SPOT,
-  MAP,
-  MAP_H,
-  MAP_W,
   SNOWDRIFT_POS,
   TREE_POS,
   WALL_H,
   WINDOW_CELLS,
+  WINDOW_SPOT,
 } from './config';
 import { makeLabelSprite, makePerson, setLabelText, setSeated, type PersonRig } from './characters';
+import { CELL, DOORS, DOOR_WIDTH, MAP, MAP_H, MAP_W, doorCenter, roomAt, roomBox, wx, wz, type RoomId } from './layout';
 
-export const wx = (c: number) => c * CELL;
-export const wz = (r: number) => r * CELL;
-
-export type Zone = 'kitchen' | 'roomA' | 'roomB' | 'lobby' | 'corridor';
-
-export function zoneOf(c: number, r: number): Zone {
-  if (c <= 8 && r <= 7) return 'kitchen';
-  if (c <= 8 && r >= 9) return 'roomA';
-  if (c >= 19 && r >= 9) return 'roomB';
-  if (c >= 10 && c <= 17 && r >= 12) return 'lobby';
-  return 'corridor';
-}
+export { wx, wz };
 
 export interface Box {
   minX: number;
@@ -41,20 +28,38 @@ export interface Pt {
   z: number;
 }
 
-const FLOOR_COLORS: Record<Zone, [number, number]> = {
+type Surface = RoomId | 'door';
+
+const FLOOR_COLORS: Record<Surface, [number, number]> = {
   kitchen: [0xe9f1f2, 0xc5d6da],
-  roomA: [0x2f6b4f, 0x2a5f46],
-  roomB: [0x7a2a2f, 0x6d2429],
+  A1: [0x2f6b4f, 0x2a5f46],
+  A2: [0x7a2a2f, 0x6d2429],
+  A3: [0x2d4f7a, 0x274669],
+  hall: [0x8d6a49, 0x836141],
+  mid: [0xcdb89a, 0xc2ac8c],
   lobby: [0xb18a5c, 0xa57f52],
-  corridor: [0x8d6a49, 0x836141],
+  S1: [0x8d6a49, 0x836141],
+  S2: [0x8d6a49, 0x836141],
+  T1: [0x3a6b52, 0x335f48],
+  link: [0x8d6a49, 0x836141],
+  T2: [0x6d3b3f, 0x613337],
+  door: [0xa57f52, 0x9a7549],
 };
 
-const WALL_COLORS: Record<Zone, number> = {
+const WALL_COLORS: Record<Surface, number> = {
   kitchen: 0xe6eef0,
-  roomA: 0xcfe0cf,
-  roomB: 0xe8d2cf,
+  A1: 0xcfe0cf,
+  A2: 0xe8d2cf,
+  A3: 0xd3dcec,
+  hall: 0xefe6d8,
+  mid: 0xf2e9d6,
   lobby: 0xf0e6d2,
-  corridor: 0xefe6d8,
+  S1: 0xefe6d8,
+  S2: 0xefe6d8,
+  T1: 0xd5e6d8,
+  link: 0xefe6d8,
+  T2: 0xecd5d6,
+  door: 0xefe6d8,
 };
 
 const BULB_COLORS = [0xff4040, 0x58e060, 0xffd54f, 0x4aa8ff, 0xfff3d0];
@@ -71,14 +76,14 @@ export class World {
   boxes: Box[] = [];
   deskSigns: THREE.Sprite[] = [];
   deskPeople: PersonRig[] = [];
-  deskSpots: Pt[] = DESKS.map((d) => ({ x: wx(d.spotC), z: wz(d.spotR) }));
-  kitchenSpot: Pt = { x: wx(KITCHEN_SPOT.c), z: wz(KITCHEN_SPOT.r) };
-  kitchenPc: Pt = { x: wx(KITCHEN_PC.c), z: wz(KITCHEN_PC.r) };
-  junction: Pt = { x: wx(JUNCTION.c), z: wz(JUNCTION.r) };
-  dogBasket: Pt = { x: wx(DOG_BASKET.c), z: wz(DOG_BASKET.r) };
-  windowSpot: Pt = { x: wx(14), z: wz(17.6) };
-  drift: Pt = { x: wx(SNOWDRIFT_POS.c), z: wz(SNOWDRIFT_POS.r) };
-  treePos: Pt = { x: wx(TREE_POS.c), z: wz(TREE_POS.r) };
+  deskSpots: Pt[] = DESKS.map((d) => ({ x: d.spotX, z: d.spotZ }));
+  kitchenSpot: Pt = { ...KITCHEN_SPOT };
+  kitchenPc: Pt = { ...KITCHEN_PC };
+  junction: Pt = { ...JUNCTION };
+  dogBasket: Pt = { ...DOG_BASKET };
+  windowSpot: Pt = { ...WINDOW_SPOT };
+  drift: Pt = { ...SNOWDRIFT_POS };
+  treePos: Pt = { ...TREE_POS };
   pcLabel!: THREE.Sprite;
   sun!: THREE.DirectionalLight;
 
@@ -99,11 +104,13 @@ export class World {
     this.buildLights();
     this.buildGround();
     this.buildShell();
+    this.buildDoors();
     this.buildKitchen();
     this.buildDesksAndRooms();
-    this.buildLobby();
+    this.buildLounge();
     this.buildDecor();
     this.buildOutside();
+    this.buildNav();
     this.buildMarker();
   }
 
@@ -154,36 +161,41 @@ export class World {
   }
 
   private buildLights(): void {
-    this.scene.add(new THREE.HemisphereLight(0xcfdcff, 0x4a3030, 1.25));
-    const sun = new THREE.DirectionalLight(0xb8c8ff, 1.5);
-    sun.position.set(wx(24), 42, wz(2));
-    sun.target.position.set(wx(14), 0, wz(9));
+    this.scene.add(new THREE.HemisphereLight(0xcfdcff, 0x4a3030, 1.3));
+    const sun = new THREE.DirectionalLight(0xb8c8ff, 1.4);
+    sun.position.set(wx(44), 46, wz(2));
+    sun.target.position.set(wx(30), 0, wz(14));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const cam = sun.shadow.camera;
-    cam.left = -26;
-    cam.right = 26;
-    cam.top = 20;
-    cam.bottom = -20;
+    cam.left = -34;
+    cam.right = 34;
+    cam.top = 24;
+    cam.bottom = -24;
     cam.near = 5;
-    cam.far = 90;
+    cam.far = 110;
     sun.shadow.bias = -0.0006;
     this.scene.add(sun, sun.target);
     this.sun = sun;
 
-    const warm = (c: number, r: number, color = 0xffd9a0, intensity = 22, y = 2.3) => {
-      const l = new THREE.PointLight(color, intensity, 15, 1.6);
-      l.position.set(wx(c), y, wz(r));
+    const warm = (x: number, z: number, color = 0xffd9a0, intensity = 18, y = 2.3) => {
+      const l = new THREE.PointLight(color, intensity, 12, 1.6);
+      l.position.set(x, y, z);
       this.scene.add(l);
       return l;
     };
-    warm(4.5, 3.5);
-    warm(11.5, 3.8, 0xffcf9a, 16);
-    warm(14, 6.5, 0xffcf9a, 16);
-    warm(14, 10, 0xffe2b0, 20);
-    warm(5, 12.5, 0xcfffd8, 20);
-    warm(23.5, 12.5, 0xffd0d0, 20);
-    this.treeLight = warm(14, 14.4, 0xff9a70, 30, 2.4);
+    warm(7.8, 3.5, 0xffe2b0);
+    warm(7.8, 13.5, 0xffe2b0);
+    warm(2.8, 3.0, 0xcfffd8);
+    warm(2.8, 9.2, 0xffd0d0);
+    warm(2.8, 15.4, 0xd0e0ff);
+    warm(14.0, 3.0, 0xfff0d8, 16);
+    warm(13.1, 7.2, 0xffcf9a, 14);
+    warm(22.0, 6.0, 0xffe2b0, 14);
+    warm(28.1, 5.0, 0xcfffd8, 18);
+    warm(36.9, 5.0, 0xffd0d0, 18);
+    this.treeLight = warm(TREE_POS.x, TREE_POS.z, 0xff9a70, 30, 2.4);
+    warm(21.2, 1.5, 0xffe2b0, 12);
   }
 
   private buildGround(): void {
@@ -225,8 +237,7 @@ export class World {
       tmp.position.set(wx(c + 0.5), -0.06, wz(r + 0.5));
       tmp.updateMatrix();
       floors.setMatrixAt(i, tmp.matrix);
-      const z = zoneOf(c, r);
-      col.setHex(FLOOR_COLORS[z][(c + r) % 2]);
+      col.setHex(FLOOR_COLORS[roomAt(c, r) ?? 'door'][(c + r) % 2]);
       floors.setColorAt(i, col);
     });
     floors.receiveShadow = true;
@@ -244,7 +255,7 @@ export class World {
       tmp.position.set(wx(c + 0.5), WALL_H / 2, wz(r + 0.5));
       tmp.updateMatrix();
       walls.setMatrixAt(i, tmp.matrix);
-      let zone: Zone = 'corridor';
+      let zone: Surface = 'hall';
       outer: for (const [dc, dr] of [
         [0, -1],
         [0, 1],
@@ -256,7 +267,7 @@ export class World {
         [1, 1],
       ]) {
         if (!this.isWall(c + dc, r + dr)) {
-          zone = zoneOf(c + dc, r + dr);
+          zone = roomAt(c + dc, r + dr) ?? 'hall';
           break outer;
         }
       }
@@ -272,7 +283,7 @@ export class World {
       const z = wz(WINDOW_CELLS.r + 0.5);
       this.box(CELL, 0.95, CELL, 0xf0e6d2, x, 0.475, z, { cast: true });
       this.box(CELL, WALL_H - 2.15, CELL, 0xf0e6d2, x, (2.15 + WALL_H) / 2, z);
-      this.box(CELL + 0.1, 0.08, CELL * 0.5, 0xffffff, x, 0.99, z + CELL * 0.35, { cast: false });
+      this.box(CELL + 0.1, 0.08, CELL * 0.5, 0xffffff, x, 0.99, z + CELL * 0.15, { cast: false });
     }
     const wxMid = (wx(WINDOW_CELLS.c0) + wx(WINDOW_CELLS.c1 + 1)) / 2;
     const wzMid = wz(WINDOW_CELLS.r + 0.5);
@@ -280,9 +291,9 @@ export class World {
     this.box(0.1, 1.25, 0.2, 0x6d4c41, wx(WINDOW_CELLS.c0) + 0.05, 1.55, wzMid, { cast: false });
     this.box(0.1, 1.25, 0.2, 0x6d4c41, wx(WINDOW_CELLS.c1 + 1) - 0.05, 1.55, wzMid, { cast: false });
     this.box(0.1, 1.25, 0.2, 0x6d4c41, wxMid, 1.55, wzMid, { cast: false });
-    this.box(0.35, 1.3, 0.1, 0xb71c1c, wx(WINDOW_CELLS.c0) + 0.3, 1.5, wzMid - CELL * 0.4, { cast: false });
-    this.box(0.35, 1.3, 0.1, 0xb71c1c, wx(WINDOW_CELLS.c1 + 1) - 0.3, 1.5, wzMid - CELL * 0.4, { cast: false });
-    const open = this.box(0.7, 1.15, 0.05, 0x9ad0ff, wx(WINDOW_CELLS.c0) + 0.5, 1.55, wzMid - 0.5, { cast: false });
+    this.box(0.35, 1.3, 0.1, 0xb71c1c, wx(WINDOW_CELLS.c0) + 0.3, 1.5, wzMid - CELL * 0.45, { cast: false });
+    this.box(0.35, 1.3, 0.1, 0xb71c1c, wx(WINDOW_CELLS.c1 + 1) - 0.3, 1.5, wzMid - CELL * 0.45, { cast: false });
+    const open = this.box(0.7, 1.15, 0.05, 0x9ad0ff, wx(WINDOW_CELLS.c0) + 0.5, 1.55, wzMid - 0.35, { cast: false });
     open.rotation.y = 1.0;
     (open.material as THREE.MeshStandardMaterial).transparent = true;
     (open.material as THREE.MeshStandardMaterial).opacity = 0.45;
@@ -290,66 +301,95 @@ export class World {
   }
 
   private buildKitchen(): void {
-    const counterZ = wz(1.45);
-    this.box(wx(8.7) - wx(1.3), 0.9, 0.95, 0xf5f5f5, (wx(8.7) + wx(1.3)) / 2, 0.45, counterZ, { collide: true });
-    this.box(wx(8.7) - wx(1.3), 0.06, 1.0, 0x8d6e63, (wx(8.7) + wx(1.3)) / 2, 0.93, counterZ, { cast: false });
-    for (let i = 0; i < 6; i++) {
-      this.box(1.25, 0.8, 0.02, i % 2 ? 0xc62828 : 0x2e7d32, wx(1.8 + i * 1.15), 0.45, counterZ + 0.48, { cast: false });
-    }
-    // Kökets julmustback, skålar och kastrull
     const cy = 0.96;
-    this.box(0.7, 0.3, 0.5, 0xb71c1c, wx(2.2), cy + 0.15, counterZ, {});
-    for (let i = 0; i < 4; i++) this.cyl(0.05, 0.05, 0.28, 0x4e1a0a, wx(2.2) - 0.24 + i * 0.16, cy + 0.44, counterZ, 8);
-    const bowl = (c: number, color: number, fill: number) => {
-      this.cyl(0.2, 0.12, 0.12, color, wx(c), cy + 0.06, counterZ, 14);
-      this.cyl(0.17, 0.17, 0.05, fill, wx(c), cy + 0.12, counterZ, 14);
+    const counterZ = 1.05;
+    const cx0 = 11.0;
+    const cx1 = 14.3;
+    const cMid = (cx0 + cx1) / 2;
+    this.box(cx1 - cx0, 0.9, 0.8, 0xf5f5f5, cMid, 0.45, counterZ, { collide: true });
+    this.box(cx1 - cx0, 0.06, 0.85, 0x8d6e63, cMid, 0.93, counterZ, { cast: false });
+    for (let i = 0; i < 5; i++) {
+      this.box(0.66, 0.8, 0.02, i % 2 ? 0xc62828 : 0x2e7d32, cx0 + 0.35 + i * 0.66, 0.45, counterZ + 0.41, { cast: false });
+    }
+    this.box(0.7, 0.3, 0.5, 0xb71c1c, 11.5, cy + 0.15, counterZ, {});
+    for (let i = 0; i < 4; i++) this.cyl(0.05, 0.05, 0.28, 0x4e1a0a, 11.5 - 0.24 + i * 0.16, cy + 0.44, counterZ, 8);
+    const bowl = (x: number, color: number, fill: number) => {
+      this.cyl(0.2, 0.12, 0.12, color, x, cy + 0.06, counterZ, 14);
+      this.cyl(0.17, 0.17, 0.05, fill, x, cy + 0.12, counterZ, 14);
     };
-    bowl(3.5, 0xfafafa, 0x8d6e63);
-    bowl(4.4, 0xfafafa, 0xe8cfa0);
-    this.cyl(0.2, 0.2, 0.26, 0x9e9e9e, wx(5.2), cy + 0.13, counterZ, 14);
-    this.cyl(0.18, 0.18, 0.04, 0xf3e6c8, wx(5.2), cy + 0.27, counterZ, 14);
-    for (let i = 0; i < 4; i++) this.cyl(0.1, 0.1, 0.02, 0xa1662f, wx(7.8) - 0.14 + (i % 2) * 0.22, cy + 0.04 + i * 0.03, counterZ - 0.1 + Math.floor(i / 2) * 0.2, 10);
+    bowl(12.4, 0xfafafa, 0x8d6e63);
+    bowl(13.0, 0xfafafa, 0xe8cfa0);
+    this.cyl(0.2, 0.2, 0.26, 0x9e9e9e, 13.7, cy + 0.13, counterZ, 14);
+    this.cyl(0.18, 0.18, 0.04, 0xf3e6c8, 13.7, cy + 0.27, counterZ, 14);
 
-    // Köksdatorn
     const px = this.kitchenPc.x;
-    const pz = this.kitchenPc.z - 0.12;
-    this.box(0.8, 0.5, 0.05, 0x212121, px, 1.28, pz);
-    this.pcScreen = this.box(0.72, 0.42, 0.02, 0x4fc3f7, px, 1.28, pz + 0.035, { emissive: 0x2288cc, cast: false });
-    this.box(0.1, 0.18, 0.1, 0x212121, px, 1.02, pz);
-    this.box(0.5, 0.03, 0.18, 0x424242, px, 0.97, pz + 0.4, { cast: false });
+    const pz = this.kitchenPc.z;
+    this.box(1.5, 0.78, 0.8, 0xeceff1, px, 0.39, pz, { collide: true });
+    this.box(1.55, 0.05, 0.85, 0x6d4c41, px, 0.8, pz, { cast: false });
+    this.box(0.8, 0.5, 0.05, 0x212121, px, 1.3, pz - 0.1);
+    this.pcScreen = this.box(0.72, 0.42, 0.02, 0x4fc3f7, px, 1.3, pz - 0.07, { emissive: 0x2288cc, cast: false });
+    this.box(0.1, 0.18, 0.1, 0x212121, px, 1.02, pz - 0.1);
+    this.box(0.5, 0.03, 0.18, 0x424242, px, 0.84, pz + 0.2, { cast: false });
     this.pcLabel = makeLabelSprite('Beställningar: 0', { w: 360, h: 80, font: 38, bg: 'rgba(10,50,90,0.85)' });
-    this.pcLabel.position.set(px, 1.95, pz + 0.1);
+    this.pcLabel.position.set(px, 1.95, pz - 0.05);
     this.pcLabel.scale.set(1.35, 0.3, 1);
     this.scene.add(this.pcLabel);
 
-    // Fridge, ö, bord
-    this.box(0.85, 1.9, 0.8, 0xeceff1, wx(1.8), 0.95, wz(7.0), { collide: true });
-    this.box(0.04, 0.5, 0.04, 0x90a4ae, wx(1.8) + 0.46, 1.3, wz(7.0) + 0.3, { cast: false });
-    this.box(2.4, 0.9, 1.0, 0xffffff, wx(4.5), 0.45, wz(5.0), { collide: true });
-    this.box(2.5, 0.05, 1.1, 0xc62828, wx(4.5), 0.92, wz(5.0), { cast: false });
-    this.cyl(0.05, 0.05, 0.2, 0xfff3d0, wx(4.5), 1.05, wz(5.0), 8);
+    this.box(0.85, 1.9, 0.8, 0xeceff1, 11.15, 0.95, 4.5, { collide: true });
+    this.box(0.04, 0.5, 0.04, 0x90a4ae, 11.6, 1.3, 4.5 - 0.2, { cast: false });
+    this.box(0.04, 0.5, 0.04, 0x90a4ae, 11.6, 1.3, 4.5 + 0.2, { cast: false });
+    this.box(2.0, 0.9, 0.9, 0xffffff, 13.4, 0.45, 3.5, { collide: true });
+    this.box(2.1, 0.05, 1.0, 0xc62828, 13.4, 0.92, 3.5, { cast: false });
+    this.cyl(0.05, 0.05, 0.2, 0xfff3d0, 13.4, 1.05, 3.5, 8);
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffc040 }));
-    flame.position.set(wx(4.5), 1.19, wz(5.0));
+    flame.position.set(13.4, 1.19, 3.5);
     this.scene.add(flame);
-    this.box(0.5, 0.7, 0.5, 0x6d4c41, wx(7.6), 0.35, wz(7.4), { collide: true });
-    this.cyl(0.2, 0.12, 0.35, 0x2e7d32, wx(7.6), 0.9, wz(7.4), 8);
+    this.box(0.5, 0.7, 0.5, 0x6d4c41, 17.05, 0.35, 2.8, { collide: true });
+    this.cyl(0.2, 0.12, 0.35, 0x2e7d32, 17.05, 0.9, 2.8, 8);
+  }
+
+  private buildDoors(): void {
+    for (const d of DOORS) {
+      const c = doorCenter(d);
+      const v = d.axis === 'v';
+      const wallThick = CELL;
+      const lintelH = WALL_H - 2.15;
+      const along = (a: number, b: number): [number, number] => (v ? [a, b] : [b, a]);
+      const [lw, ld] = along(wallThick, DOOR_WIDTH);
+      this.box(lw, lintelH, ld, 0xefe6d8, c.x, 2.15 + lintelH / 2, c.z, { cast: true });
+      for (const side of [-1, 1]) {
+        const off = (DOOR_WIDTH / 2 + 0.04) * side;
+        const [pw, pd] = along(wallThick + 0.04, 0.08);
+        this.box(pw, 2.15, pd, 0x6d4c41, c.x + (v ? 0 : off), 1.075, c.z + (v ? off : 0), { cast: false });
+      }
+      const [tw, td] = along(wallThick + 0.04, DOOR_WIDTH + 0.16);
+      this.box(tw, 0.08, td, 0x6d4c41, c.x, 2.19, c.z, { cast: false });
+      const ribbon = this.box(tw + 0.01, 0.05, td, 0xc62828, c.x, 2.28, c.z, { cast: false });
+      void ribbon;
+      for (const face of [-1, 1]) {
+        const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 14), this.m(0x1b6b2f, 1));
+        const half = wallThick / 2 + 0.03;
+        wreath.position.set(c.x + (v ? face * half : 0), 2.45, c.z + (v ? 0 : face * half));
+        wreath.rotation.y = v ? Math.PI / 2 : 0;
+        this.scene.add(wreath);
+      }
+    }
   }
 
   private buildDesksAndRooms(): void {
     DESKS.forEach((d, i) => {
-      const x = wx(d.c);
-      const z = wz(d.r);
+      const x = d.x;
+      const z = d.z;
       this.box(2.0, 0.06, 0.85, 0xa87f55, x, 0.76, z, { cast: true });
       this.box(0.06, 0.74, 0.8, 0x6d4c41, x - 0.95, 0.37, z);
       this.box(0.06, 0.74, 0.8, 0x6d4c41, x + 0.95, 0.37, z);
       this.box(0.6, 0.62, 0.7, 0x8d6e63, x + 0.65, 0.4, z);
-      this.boxes.push({ minX: x - 1.0, maxX: x + 1.0, minZ: z - 0.45, maxZ: wz(17) });
+      this.boxes.push({ minX: x - 1.0, maxX: x + 1.0, minZ: z - 0.45, maxZ: roomBox(d.room).maxZ });
       this.box(0.62, 0.42, 0.04, 0x212121, x - 0.1, 1.08, z + 0.1);
       this.box(0.56, 0.36, 0.02, 0x4a7fa5, x - 0.1, 1.08, z + 0.13, { emissive: 0x16304a, cast: false });
       this.box(0.08, 0.14, 0.08, 0x212121, x - 0.1, 0.86, z + 0.1);
       this.cyl(0.05, 0.05, 0.1, 0xc62828, x + 0.6, 0.84, z - 0.15, 10);
       this.box(0.18, 0.12, 0.18, 0xffd54f, x + 0.25, 0.82, z - 0.1, { cast: false });
-      // Tomteluva-pynt på skärmen
       const chair = this.box(0.55, 0.08, 0.55, 0x37474f, x, 0.5, z + 0.95);
       this.box(0.55, 0.6, 0.08, 0x37474f, x, 0.85, z + 1.2);
       this.box(0.06, 0.45, 0.06, 0x212121, chair.position.x, 0.25, chair.position.z);
@@ -367,29 +407,74 @@ export class World {
       this.box(0.8, 0.1, 0.04, 0xffd54f, x, 0.62, z - 0.43, { cast: false });
     });
 
-    // Rum A: bokhylla, runt bord, växter
-    this.box(0.45, 2.0, 3.2, 0x6d4c41, wx(1) + 0.25, 1.0, wz(13.0), { collide: true });
-    for (let i = 0; i < 4; i++) this.box(0.4, 0.04, 3.1, 0x4e342e, wx(1) + 0.3, 0.5 + i * 0.5, wz(13.0), { cast: false });
-    for (let i = 0; i < 9; i++) {
-      this.box(0.25, 0.3, 0.14, [0xc62828, 0x2e7d32, 0x1565c0, 0xf9a825][i % 4], wx(1) + 0.32, 0.67 + (i % 3) * 0.5, wz(13.0) - 1.2 + i * 0.3, { cast: false });
-    }
-    this.cyl(0.85, 0.85, 0.06, 0xefebe9, wx(5.2), 0.75, wz(12.3), 20);
-    this.cyl(0.08, 0.08, 0.72, 0x5d4037, wx(5.2), 0.37, wz(12.3), 8);
-    this.cyl(0.4, 0.4, 0.04, 0x5d4037, wx(5.2), 0.02, wz(12.3), 12);
-    this.boxes.push({ minX: wx(5.2) - 0.85, maxX: wx(5.2) + 0.85, minZ: wz(12.3) - 0.85, maxZ: wz(12.3) + 0.85 });
-    this.cyl(0.12, 0.12, 0.1, 0xfff3d0, wx(5.2), 0.83, wz(12.3), 8);
-    this.plant(wx(1.4), wz(9.6));
-    this.plant(wx(8.2), wz(15.9));
+    this.shelf(0.9, 3.4, 1.8);
+    this.shelf(0.9, 9.3, 1.8);
+    this.shelf(0.9, 15.6, 1.8);
+    this.plant(4.55, 4.7);
+    this.plant(4.55, 11.0);
+    this.plant(4.55, 17.0);
+    this.rug(2.8, 3.4, 2.4, 0x7a2a2f);
+    this.rug(2.8, 9.4, 2.4, 0x2f6b4f);
+    this.rug(2.8, 15.7, 2.4, 0xc9a24a);
 
-    // Rum B: soffa, bord, mini-gran, kopiator
-    this.box(0.95, 0.5, 2.8, 0xb71c1c, wx(26.2), 0.25, wz(13.0), { collide: true });
-    this.box(0.25, 0.6, 2.8, 0xb71c1c, wx(26.2) + 0.4, 0.7, wz(13.0));
-    this.box(0.8, 0.35, 1.3, 0x8d6e63, wx(24.2), 0.18, wz(12.8), { collide: true });
-    this.cyl(0.12, 0.12, 0.2, 0xffffff, wx(24.2), 0.45, wz(12.8), 10);
-    this.box(0.8, 1.0, 0.7, 0xcfd8dc, wx(21.2), 0.5, wz(11.7), { collide: true });
-    this.box(0.7, 0.04, 0.5, 0x4fc3f7, wx(21.2), 1.02, wz(11.7), { emissive: 0x2288cc, cast: false });
-    this.miniTree(wx(26.3), wz(10.9));
-    this.plant(wx(19.7), wz(15.9));
+    this.rug(7.8, 9.0, 1.2, 0x9b2d2d, 16.4);
+    this.plant(7.8, 1.0);
+    this.plant(7.8, 17.0);
+    this.miniTree(6.15, 6.2);
+    this.miniTree(9.45, 5.2);
+    this.plant(6.1, 12.8);
+    this.miniTree(9.5, 13.5);
+
+    this.cyl(1.4, 1.4, 0.02, 0xa23030, 13.1, 0.01, 7.2, 28);
+    this.plant(15.3, 8.35);
+    this.miniTree(11.5, 8.4);
+
+    this.sofa(20.15, 12.6, 2.6, 0xb71c1c);
+    this.box(0.8, 0.35, 1.3, 0x8d6e63, 18.7, 0.18, 12.6, { collide: true });
+    this.cyl(0.12, 0.12, 0.2, 0xffffff, 18.7, 0.45, 12.6, 10);
+    this.box(0.8, 1.0, 0.7, 0xcfd8dc, 19.8, 0.5, 10.0, { collide: true });
+    this.box(0.7, 0.04, 0.5, 0x4fc3f7, 19.8, 1.02, 10.0, { emissive: 0x2288cc, cast: false });
+    this.plant(11.15, 12.4);
+    this.miniTree(20.1, 15.0);
+    this.rug(16.0, 13.0, 2.6, 0x2d4f7a, 4.4);
+
+    this.plant(24.0, 0.95);
+    this.plant(18.6, 3.5);
+    this.plant(24.0, 7.1);
+    this.rug(21.7, 5.4, 2.4, 0xa23030, 3.0);
+
+    this.shelf(25.9, 3.75, 1.8);
+    this.plant(29.6, 9.2);
+    this.plant(29.6, 4.3);
+    this.rug(28.1, 7.2, 3.0, 0x2f6b4f, 4.2);
+
+    this.plant(32.5, 2.1);
+
+    this.sofa(38.85, 5.2, 3.0, 0xb71c1c);
+    this.box(0.9, 0.35, 1.5, 0x8d6e63, 36.9, 0.18, 5.2, { collide: true });
+    this.cyl(0.12, 0.12, 0.2, 0xffffff, 36.9, 0.45, 5.2, 10);
+    this.miniTree(37.8, 9.0);
+    this.plant(35.2, 9.2);
+    this.shelf(34.9, 7.0, 1.6);
+    this.rug(36.6, 5.2, 2.6, 0x2d4f7a, 4.0);
+  }
+
+  private shelf(x: number, z: number, len: number): void {
+    this.box(0.45, 2.0, len, 0x6d4c41, x, 1.0, z, { collide: true });
+    for (let i = 0; i < 4; i++) this.box(0.4, 0.04, len - 0.1, 0x4e342e, x + 0.04, 0.5 + i * 0.5, z, { cast: false });
+    const n = Math.floor((len - 0.3) / 0.3);
+    for (let i = 0; i < n; i++) {
+      this.box(0.25, 0.3, 0.14, [0xc62828, 0x2e7d32, 0x1565c0, 0xf9a825][i % 4], x + 0.07, 0.67 + (i % 3) * 0.5, z - (len - 0.4) / 2 + i * 0.3, { cast: false });
+    }
+  }
+
+  private sofa(x: number, z: number, len: number, color: number): void {
+    this.box(0.95, 0.5, len, color, x - 0.1, 0.25, z, { collide: true });
+    this.box(0.25, 0.6, len, color, x + 0.3, 0.7, z);
+  }
+
+  private rug(x: number, z: number, w: number, color: number, d = w): void {
+    this.box(w, 0.02, d, color, x, 0.01, z, { cast: false });
   }
 
   private plant(x: number, z: number): void {
@@ -418,7 +503,7 @@ export class World {
     this.boxes.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.4, maxZ: z + 0.4 });
   }
 
-  private buildLobby(): void {
+  private buildLounge(): void {
     const { x, z } = this.treePos;
     this.cyl(0.15, 0.2, 0.4, 0x5d4037, x, 0.2, z, 8);
     const layers = [
@@ -486,8 +571,8 @@ export class World {
     const bt = new THREE.CanvasTexture(bannerCanvas);
     bt.colorSpace = THREE.SRGBColorSpace;
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: bt }));
-    banner.position.set(wx(10) + 0.08, 1.9, wz(14.5));
-    banner.rotation.y = Math.PI / 2;
+    banner.position.set(19.8, 1.9, wz(WINDOW_CELLS.r) - 0.03);
+    banner.rotation.y = Math.PI;
     this.scene.add(banner);
   }
 
@@ -538,7 +623,7 @@ export class World {
     // Kransar
     let n = 0;
     faces.forEach((f, i) => {
-      if (i % 7 !== 3) return;
+      if (i % 16 !== 3) return;
       const wreath = new THREE.Group();
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.08, 8, 20), this.m(0x1b6b2f, 1));
       wreath.add(ring);
@@ -556,18 +641,22 @@ export class World {
     void n;
 
     // Pappersstjärnor
-    for (const [c, r] of [
-      [4.5, 12.0],
-      [23.5, 11.5],
-      [12, 6.5],
-      [14, 3.9],
+    for (const [x, z] of [
+      [2.8, 6.4],
+      [2.8, 12.6],
+      [7.8, 6.0],
+      [14.0, 6.9],
+      [14.0, 11.0],
+      [21.5, 5.6],
+      [28.1, 3.0],
+      [36.9, 8.0],
     ]) {
       const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffe082 }));
-      s.position.set(wx(c), 2.2, wz(r));
+      s.position.set(x, 2.2, z);
       s.scale.set(1, 1, 1);
       this.scene.add(s);
       const line = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), this.m(0xdddddd));
-      line.position.set(wx(c), 2.55, wz(r));
+      line.position.set(x, 2.55, z);
       this.scene.add(line);
     }
   }
@@ -588,11 +677,11 @@ export class World {
       const x = Math.sin(s * 127.1) * 43758.5453;
       return x - Math.floor(x);
     };
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 60; i++) {
       const a = rnd(i + 1) * Math.PI * 2;
-      const rad = 22 + rnd(i + 50) * 22;
-      const cx = wx(MAP_W / 2) + Math.cos(a) * (rad + 8);
-      const cz = wz(MAP_H / 2) + Math.sin(a) * (rad - 4);
+      const rad = 24 + rnd(i + 50) * 22;
+      const cx = wx(MAP_W / 2) + Math.cos(a) * (rad + 14);
+      const cz = wz(MAP_H / 2) + Math.sin(a) * (rad - 2);
       if (cx > -3 && cx < wx(MAP_W) + 3 && cz > -3 && cz < wz(MAP_H) + 3) continue;
       const s = 0.8 + rnd(i + 99) * 0.9;
       this.cyl(0.18 * s, 0.25 * s, 1.2 * s, 0x5d4037, cx, 0.6 * s, cz, 6);
@@ -767,6 +856,77 @@ export class World {
       if (blocked) return Math.max(0, (i - 1) / steps);
     }
     return 1;
+  }
+
+  private navOpen!: Uint8Array;
+
+  private buildNav(): void {
+    this.navOpen = new Uint8Array(MAP_W * MAP_H);
+    for (let r = 1; r < MAP_H - 1; r++) {
+      for (let c = 1; c < MAP_W - 1; c++) {
+        let ok = true;
+        for (let dr = -1; dr <= 1 && ok; dr++) for (let dc = -1; dc <= 1; dc++) if (this.isWall(c + dc, r + dr)) ok = false;
+        this.navOpen[r * MAP_W + c] = ok ? 1 : 0;
+      }
+    }
+  }
+
+  private nearestOpen(x: number, z: number): number {
+    const c0 = Math.floor(x / CELL);
+    const r0 = Math.floor(z / CELL);
+    let best = -1;
+    let bestD = Infinity;
+    for (let rad = 0; rad < 6 && best < 0; rad++) {
+      for (let r = r0 - rad; r <= r0 + rad; r++) {
+        for (let c = c0 - rad; c <= c0 + rad; c++) {
+          if (c < 0 || r < 0 || c >= MAP_W || r >= MAP_H || !this.navOpen[r * MAP_W + c]) continue;
+          const d = (c - c0) ** 2 + (r - r0) ** 2;
+          if (d < bestD) {
+            bestD = d;
+            best = r * MAP_W + c;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Nästa mellanmål på väg från A till B genom dörrarna (BFS över rutnätet). */
+  waypointToward(from: Pt, to: Pt, margin = 0.32): Pt {
+    if (this.wallFraction(from.x, from.z, to.x, to.z, margin) >= 0.999) return to;
+    const start = this.nearestOpen(from.x, from.z);
+    const goal = this.nearestOpen(to.x, to.z);
+    if (start < 0 || goal < 0) return to;
+    const prev = new Int32Array(MAP_W * MAP_H).fill(-1);
+    prev[start] = start;
+    const queue = [start];
+    for (let qi = 0; qi < queue.length && prev[goal] < 0; qi++) {
+      const cur = queue[qi];
+      const cc = cur % MAP_W;
+      const cr = (cur - cc) / MAP_W;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dc && !dr) continue;
+          const nc = cc + dc;
+          const nr = cr + dr;
+          const ni = nr * MAP_W + nc;
+          if (nc < 0 || nr < 0 || nc >= MAP_W || nr >= MAP_H || !this.navOpen[ni] || prev[ni] >= 0) continue;
+          if (dc && dr && (!this.navOpen[cr * MAP_W + nc] || !this.navOpen[nr * MAP_W + cc])) continue;
+          prev[ni] = cur;
+          queue.push(ni);
+        }
+      }
+    }
+    if (prev[goal] < 0) return to;
+    const path: Pt[] = [];
+    for (let n = goal; n !== start; n = prev[n]) path.push({ x: ((n % MAP_W) + 0.5) * CELL, z: (Math.floor(n / MAP_W) + 0.5) * CELL });
+    path.reverse();
+    let pick = path[0];
+    for (const p of path) {
+      if (this.wallFraction(from.x, from.z, p.x, p.z, margin) >= 0.999) pick = p;
+      else break;
+    }
+    return pick;
   }
 
   update(dt: number): void {

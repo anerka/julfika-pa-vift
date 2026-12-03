@@ -126,6 +126,7 @@ export function makePerson(style: PersonStyle): PersonRig {
   group.scale.setScalar(style.scale ?? 1);
   shadowed(group);
 
+  let holding = false;
   const rig: PersonRig = {
     group,
     legL,
@@ -135,6 +136,7 @@ export function makePerson(style: PersonStyle): PersonRig {
     head,
     body,
     holdTray(on: boolean) {
+      holding = on;
       const a = on ? -1.15 : 0;
       armL.rotation.x = a;
       armR.rotation.x = a;
@@ -146,6 +148,18 @@ export function makePerson(style: PersonStyle): PersonRig {
       legL.rotation.x = s;
       legR.rotation.x = -s;
       body.position.y = Math.abs(Math.sin(phase)) * 0.035 * amount;
+      if (holding) {
+        const w = Math.sin(phase * 2) * 0.09 * amount;
+        armL.rotation.x = -1.15 + w;
+        armR.rotation.x = -1.15 - w;
+        armL.rotation.z = 0.18 + Math.sin(phase) * 0.06 * amount;
+        armR.rotation.z = -0.18 + Math.sin(phase) * 0.06 * amount;
+      } else {
+        armL.rotation.x = -s * 1.25;
+        armR.rotation.x = s * 1.25;
+        armL.rotation.z = 0.05 + 0.06 * amount;
+        armR.rotation.z = -0.05 - 0.06 * amount;
+      }
     },
   };
   return rig;

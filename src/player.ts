@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHARACTERS, type CharacterId, type Difficulty } from './config';
+import { CHARACTERS, GRADES, type CharacterId, type Difficulty } from './config';
 import { makePerson, type PersonRig } from './characters';
 import type { Pt, World } from './world';
 
@@ -106,17 +106,17 @@ export class Player {
       this.heading += d * (1 - Math.exp(-dt * 11));
     }
     this.phase += sp * dt * 3.6;
-    this.rig.animate(this.phase, Math.min(1, sp / 2));
+    this.rig.animate(this.phase, Math.min(1, sp / 1.6));
     this.syncMesh();
     return { ax, az, hit: col.hit, hitSpeed, nx: col.nx, nz: col.nz };
   }
 
   speedFor(mode: Difficulty): number {
-    return mode === 'easy' ? 2.7 : 2.4;
+    return GRADES[mode].speed;
   }
 
   tauFor(mode: Difficulty): number {
-    return mode === 'easy' ? 0.42 : 0.45;
+    return GRADES[mode].tau;
   }
 
   syncMesh(): void {

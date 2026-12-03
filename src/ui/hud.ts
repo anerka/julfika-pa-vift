@@ -1,4 +1,4 @@
-import { CELL, DESKS, ITEMS, ITEM_KINDS, KITCHEN_PC, MAP, MAP_H, MAP_W, ROUND_SECONDS, type Difficulty } from '../config';
+import { CELL, DESKS, GRADES, ITEMS, ITEM_KINDS, KITCHEN_PC, MAP, MAP_H, MAP_W, ROUND_SECONDS, TREE_POS, type Difficulty } from '../config';
 import type { Device } from '../input';
 import type { Order } from '../orders';
 import { Tray } from '../tray';
@@ -8,7 +8,7 @@ type ToastKind = 'info' | 'good' | 'bad' | 'event';
 
 export type PointDir = 'up' | 'down' | 'left' | 'right';
 
-const MAP_PX = 6;
+const MAP_PX = 5;
 
 export class Hud {
   root: HTMLElement;
@@ -95,7 +95,7 @@ export class Hud {
     this.bubbleEl.classList.remove('show');
     this.resultEl.classList.remove('show');
     this.hideVisitor();
-    this.modeEl.textContent = difficulty === 'easy' ? 'Lätt nivå' : 'Svår nivå';
+    this.modeEl.textContent = `${GRADES[difficulty].label} nivå`;
   }
 
   private device: Device = 'keyboard';
@@ -331,21 +331,21 @@ export class Hud {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#4fc3f7';
-    ctx.fillRect(px(KITCHEN_PC.c * CELL) - 7, px(KITCHEN_PC.r * CELL) - 4, 14, 8);
+    ctx.fillRect(px(KITCHEN_PC.x) - 7, px(KITCHEN_PC.z) - 4, 14, 8);
     ctx.fillStyle = '#04283c';
-    ctx.fillText('K', px(KITCHEN_PC.c * CELL), px(KITCHEN_PC.r * CELL));
+    ctx.fillText('K', px(KITCHEN_PC.x), px(KITCHEN_PC.z));
     DESKS.forEach((d, i) => {
       ctx.fillStyle = '#ffd54f';
-      ctx.fillRect(d.c * MAP_PX - 8, d.r * MAP_PX - 5, 16, 10);
+      ctx.fillRect(px(d.x) - 8, px(d.z) - 5, 16, 10);
       ctx.fillStyle = '#3b2a00';
-      ctx.fillText((names[i] ?? '?').slice(0, 1).toUpperCase(), d.c * MAP_PX, d.r * MAP_PX);
+      ctx.fillText((names[i] ?? '?').slice(0, 1).toUpperCase(), px(d.x), px(d.z));
     });
     ctx.fillStyle = '#2e7d32';
     ctx.beginPath();
-    ctx.arc(14 * MAP_PX, 15 * MAP_PX, 6, 0, Math.PI * 2);
+    ctx.arc(px(TREE_POS.x), px(TREE_POS.z), 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText('★', 14 * MAP_PX, 15 * MAP_PX);
+    ctx.fillText('★', px(TREE_POS.x), px(TREE_POS.z));
     if (target) {
       ctx.strokeStyle = '#ffeb3b';
       ctx.lineWidth = 2.5;

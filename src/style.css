@@ -677,7 +677,7 @@ kbd.key {
   position: absolute;
   top: 92px;
   right: 12px;
-  width: 224px;
+  width: 280px;
   border-radius: 12px;
   border: 3px solid var(--cream);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);

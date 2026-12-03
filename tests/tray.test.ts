@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAP } from '../src/config';
+import { DIFFICULTIES, GRADES, MAP, parseDifficulty } from '../src/config';
+import { CELL, DOORS, ROOMS, roomAt } from '../src/layout';
 import { Tray } from '../src/tray';
 import { OrderBook, scoreDelivery } from '../src/orders';
 
@@ -17,83 +18,134 @@ interface Leg {
   seconds: number;
 }
 
-function walk(tray: Tray, legs: Leg[], tau: number, speed: number, hardAssist = 0) {
+function walk(tray: Tray, legs: Leg[], assist = 0) {
+  const g = GRADES[tray.mode];
   let vx = 0;
   let vz = 0;
   const dt = 1 / 60;
-  let accTotal = 0;
+  const ctl = { x: 0, z: 0 };
   for (const leg of legs) {
     for (let t = 0; t < leg.seconds; t += dt) {
-      const tx = leg.dirX * speed;
-      const tz = leg.dirZ * speed;
-      const k = 1 - Math.exp(-dt / tau);
-      const nvx = vx + (tx - vx) * k;
-      const nvz = vz + (tz - vz) * k;
+      const k = 1 - Math.exp(-dt / g.tau);
+      const nvx = vx + (leg.dirX * g.speed - vx) * k;
+      const nvz = vz + (leg.dirZ * g.speed - vz) * k;
       const ax = (nvx - vx) / dt;
       const az = (nvz - vz) / dt;
       vx = nvx;
       vz = nvz;
-      accTotal += Math.hypot(ax, az);
-      const tinX = hardAssist ? Math.max(-1, Math.min(1, (ax / 9.8) * hardAssist)) : 0;
-      const tinZ = hardAssist ? Math.max(-1, Math.min(1, (az / 9.8) * hardAssist)) : 0;
-      tray.step(dt, ax, az, tinX, tinZ);
+      const ideal = (a: number) => Math.max(-1, Math.min(1, (assist * (g.lean + g.inertial) * a) / (9.8 * g.maxTilt)));
+      ctl.x += (ideal(ax) - ctl.x) * (1 - Math.exp(-dt * 6));
+      ctl.z += (ideal(az) - ctl.z) * (1 - Math.exp(-dt * 6));
+      tray.step(dt, ax, az, ctl.x, ctl.z);
     }
   }
-  return accTotal;
 }
 
 const route: Leg[] = [
   { dirX: 1, dirZ: 0, seconds: 4 },
   { dirX: 0, dirZ: 1, seconds: 4 },
-  { dirX: 0, dirZ: 0, seconds: 1.5 },
+  { dirX: 0, dirZ: 0, seconds: 1.2 },
   { dirX: -1, dirZ: 0, seconds: 3 },
-  { dirX: 0, dirZ: 0, seconds: 1.5 },
+  { dirX: 0, dirZ: -1, seconds: 3 },
+  { dirX: 1, dirZ: 0, seconds: 3 },
+  { dirX: 0, dirZ: 1, seconds: 2 },
+  { dirX: -1, dirZ: 0, seconds: 4 },
+  { dirX: 0, dirZ: 0, seconds: 1 },
 ];
+
+function loss(grade: (typeof DIFFICULTIES)[number], assist: number): number {
+  let total = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const tray = new Tray(grade);
+    tray.load({ blandade: 10, julmust: 1 }, seeded(seed));
+    walk(tray, route, assist);
+    total += tray.lostItems + tray.spilledJuice;
+  }
+  return total / 6;
+}
 
 describe('karta', () => {
   it('har rektangulär form', () => {
     for (const row of MAP) expect(row.length).toBe(MAP[0].length);
   });
+
+  it('har dörrar bara där ritningen visar dem och köket når alla rum utom det stängda lobbyrummet', () => {
+    const open = (c: number, r: number) => MAP[r]?.[c] === '.';
+    const seen = new Set<string>();
+    const start = [Math.floor(15 / CELL), Math.floor(2.5 / CELL)];
+    const queue = [start];
+    seen.add(start.join(','));
+    while (queue.length) {
+      const [c, r] = queue.pop()!;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const key = `${c + dc},${r + dr}`;
+        if (open(c + dc, r + dr) && !seen.has(key)) {
+          seen.add(key);
+          queue.push([c + dc, r + dr]);
+        }
+      }
+    }
+    const reached = new Set<string>();
+    for (const k of seen) {
+      const [c, r] = k.split(',').map(Number);
+      const id = roomAt(c, r);
+      if (id) reached.add(id);
+    }
+    const expected = ROOMS.map((r) => r.id).filter((id) => id !== 'lobby');
+    for (const id of expected) expect(reached.has(id), id).toBe(true);
+    expect(reached.has('lobby')).toBe(false);
+    expect(DOORS).toHaveLength(11);
+  });
+});
+
+describe('grader', () => {
+  it('har fyra grader med svenska namn', () => {
+    expect(DIFFICULTIES).toEqual(['latt', 'medel', 'svar', 'galenskap']);
+    expect(DIFFICULTIES.map((d) => GRADES[d].label)).toEqual(['Lätt', 'Medel', 'Svår', 'Galenskap']);
+  });
+
+  it('gamla namn mappas till nya grader', () => {
+    expect(parseDifficulty('easy')).toBe('latt');
+    expect(parseDifficulty('hard')).toBe('svar');
+    expect(parseDifficulty('galenskap')).toBe('galenskap');
+  });
+
+  it('säkert tempo blir långsammare och stötar kraftigare för högre grad', () => {
+    for (let i = 1; i < DIFFICULTIES.length; i++) {
+      const lo = GRADES[DIFFICULTIES[i - 1]];
+      const hi = GRADES[DIFFICULTIES[i]];
+      expect(hi.speed).toBeLessThan(lo.speed);
+      expect(hi.impulse).toBeGreaterThan(lo.impulse);
+      expect(hi.lean).toBeGreaterThan(lo.lean);
+    }
+  });
+
+  it('kompenserar man med bålen går det bra på lätt men inte utan på galenskap', () => {
+    expect(loss('latt', 1)).toBeLessThan(1);
+    expect(loss('galenskap', 0)).toBeGreaterThan(loss('latt', 0));
+    expect(loss('galenskap', 0)).toBeGreaterThan(0);
+  });
 });
 
 describe('bricka', () => {
-  it('lätt: 10 nötter + julmust klarar en lugn promenad med svängar', () => {
-    const tray = new Tray('easy');
+  it('lätt: 10 nötter + julmust klarar en promenad med korrigering', () => {
+    const tray = new Tray('latt');
     tray.load({ blandade: 10, julmust: 1 }, seeded(3));
-    walk(tray, route, 0.45, 2.6);
-    const c = tray.counts();
-    expect(c.blandade).toBe(10);
-    expect(c.julmust).toBe(1);
-    expect(tray.glassFills()[0]).toBeGreaterThan(0.95);
+    walk(tray, route, 1);
+    expect(tray.counts().blandade).toBe(10);
+    expect(tray.glassFills()[0]).toBeGreaterThan(0.9);
   });
 
-  it('svår: går att klara med aktiv tippning', () => {
-    const tray = new Tray('hard');
-    tray.load({ blandade: 10, julmust: 1 }, seeded(5));
-    walk(tray, route, 0.45, 2.3, 1.8);
-    const c = tray.counts();
-    expect(c.blandade).toBeGreaterThanOrEqual(9);
-    expect(tray.glassFills()[0]).toBeGreaterThan(0.8);
-  });
-
-  it('svår: utan korrigering tappar man något', () => {
-    let lost = 0;
-    for (let s = 1; s <= 5; s++) {
-      const tray = new Tray('hard');
-      tray.load({ blandade: 20, julmust: 2 }, seeded(s));
-      walk(tray, route, 0.3, 2.6, 0);
-      lost += tray.lostItems + tray.spilledJuice;
-    }
-    expect(lost).toBeGreaterThan(0);
-  });
-
-  it('en hård krock sprider lasten', () => {
-    const tray = new Tray('easy');
-    tray.load({ blandade: 20, julmust: 2 }, seeded(7));
-    tray.step(1 / 60, 40, 0, 0, 0);
-    tray.kick(1, 0, 2);
-    for (let i = 0; i < 120; i++) tray.step(1 / 60, 0, 0, 0, 0);
-    expect(tray.lostItems + tray.spilledJuice).toBeGreaterThan(0);
+  it('en hård krock sprider lasten och galenskap slår hårdare än lätt', () => {
+    const hit = (g: 'latt' | 'galenskap') => {
+      const tray = new Tray(g);
+      tray.load({ blandade: 20, julmust: 2 }, seeded(7));
+      tray.kick(1, 0, 1.2);
+      for (let i = 0; i < 180; i++) tray.step(1 / 60, 0, 0, 0, 0);
+      return tray.lostItems + tray.spilledJuice;
+    };
+    expect(hit('galenskap')).toBeGreaterThan(0);
+    expect(hit('galenskap')).toBeGreaterThanOrEqual(hit('latt'));
   });
 });
 

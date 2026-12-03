@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import type { GameAudio } from './audio';
 import type { CameraRig } from './camera';
 import { makeDog, makeOfficeChair, makePerson, type DogRig, type PersonRig } from './characters';
-import { CELL } from './config';
+import { CELL, TREE_POS } from './config';
+import { roomAt } from './layout';
 import type { Effects } from './effects';
 import type { Input } from './input';
 import type { Player } from './player';
 import type { Tray } from './tray';
 import type { Hud, PointDir } from './ui/hud';
-import { wx, wz, type Pt, type World } from './world';
+import type { Pt, World } from './world';
 
 export interface EventCtx {
   world: World;
@@ -42,6 +43,7 @@ interface GameEvent {
 }
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
+const possessive = (name: string) => (/[sxz]$/i.test(name) ? name : `${name}s`);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /* ------------------------------------------------------------------ Kåda ---- */
@@ -99,9 +101,20 @@ export class DogActor {
     this.slapCooldown = 0;
   }
 
+  private wp: Pt | null = null;
+  private wpTimer = 0;
+
+  /** Går mot p via dörrar (BFS). Returnerar fågelvägen till p, inte till mellanmålet. */
   private moveToward(p: Pt, speed: number, dt: number, world: World): number {
-    const dx = p.x - this.pos.x;
-    const dz = p.z - this.pos.z;
+    const total = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+    this.wpTimer -= dt;
+    if (!this.wp || this.wpTimer <= 0) {
+      this.wp = world.waypointToward(this.pos, p);
+      this.wpTimer = 0.2;
+    }
+    const wp = this.wp;
+    const dx = wp.x - this.pos.x;
+    const dz = wp.z - this.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > 0.05) {
       const step = Math.min(d, speed * dt);
@@ -114,7 +127,7 @@ export class DogActor {
       this.heading += diff * Math.min(1, dt * 10);
       world.collide(this.pos, 0.3);
     }
-    return d;
+    return total;
   }
 
   update(dt: number, ctx: EventCtx): void {
@@ -137,7 +150,8 @@ export class DogActor {
         const d = this.moveToward(player, 3.3, dt, ctx.world);
         moving = d > 0.6 ? 1 : 0.2;
         excited = 1;
-        if (d < 1.15) {
+        const seen = d < 1.15 && ctx.world.wallFraction(this.pos.x, this.pos.z, player.x, player.z, 0.2) > 0.99;
+        if (seen) {
           if (ctx.carrying && !this.nudged) {
             this.state = 'nudge';
             this.timer = 0;
@@ -159,8 +173,8 @@ export class DogActor {
           const d = Math.hypot(dx, dz) || 1;
           ctx.audio.bark();
           ctx.audio.bump();
-          ctx.kick(dx / d, dz / d, 0.8);
-          ctx.shove(dx / d, dz / d, 0.18);
+          ctx.kick(dx / d, dz / d, 1.5);
+          ctx.shove(dx / d, dz / d, 0.3);
           ctx.toast('Kåda knuffar till brickan!', 'event', 1800);
         }
         if (this.timer > 1.0) {
@@ -256,11 +270,12 @@ export class DogActor {
     const world = ctx.world;
     this.flingT += dt;
     if (this.flingStage === 'out') {
-      const dur = 1.05;
+      const span = dist(this.flingFrom, this.flingTo);
+      const dur = Math.min(2.2, 1.05 + span * 0.045);
       const k = Math.min(1, this.flingT / dur);
       p.pos.x = this.flingFrom.x + (this.flingTo.x - this.flingFrom.x) * k;
       p.pos.z = this.flingFrom.z + (this.flingTo.z - this.flingFrom.z) * k;
-      p.group.position.y = Math.sin(k * Math.PI) * 1.6;
+      p.group.position.y = Math.sin(k * Math.PI) * Math.max(1.6, Math.min(3.6, span * 0.2));
       p.group.rotation.x = k * Math.PI * 2;
       p.group.rotation.y = p.heading;
       p.syncMesh();
@@ -293,7 +308,7 @@ export class DogActor {
         this.flingT = 0;
         this.stuckT = 0;
         this.flingFrom = { x: world.drift.x, z: world.drift.z - 0.3 };
-        this.flingTo = { x: world.windowSpot.x - 1.6, z: wz(15.6) };
+        this.flingTo = { x: world.windowSpot.x - 0.3, z: world.windowSpot.z - 1.6 };
         ctx.audio.boing();
         ctx.toast('Brrr! Tillbaka in genom fönstret.', 'event', 1800);
       }
@@ -331,11 +346,12 @@ class ChairEvent implements GameEvent {
   private launched = false;
   private hitCooldown = 0;
 
-  constructor(ctx: EventCtx, fromRoomA: boolean) {
-    this.dir = fromRoomA ? 1 : -1;
-    this.pos = { x: fromRoomA ? wx(3.4) : wx(24.6), z: wz(10.1) };
+  constructor(ctx: EventCtx, fromNorth: boolean) {
+    this.dir = fromNorth ? 1 : -1;
+    const lane = Math.max(6.3, Math.min(9.3, ctx.player.pos.x));
+    this.pos = { x: lane, z: fromNorth ? 1.3 : 16.8 };
     this.chair.position.set(this.pos.x, 0, this.pos.z);
-    this.chair.rotation.y = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    this.chair.rotation.y = this.dir > 0 ? 0 : Math.PI;
     ctx.scene.add(this.chair);
     ctx.audio.alert();
     ctx.audio.chair();
@@ -346,11 +362,11 @@ class ChairEvent implements GameEvent {
     this.t += dt;
     this.hitCooldown = Math.max(0, this.hitCooldown - dt);
     if (!this.launched) {
-      this.chair.position.x = this.pos.x + Math.sin(this.t * 40) * 0.025;
+      this.chair.position.x = this.pos.x + Math.sin(this.t * 40) * 0.03;
       this.chair.rotation.z = Math.sin(this.t * 30) * 0.04;
       if (this.t > 1.7) {
         this.launched = true;
-        this.vel = { x: this.dir * 3.8, z: 0 };
+        this.vel = { x: 0, z: this.dir * 4.4 };
         ctx.audio.chair();
       }
       return;
@@ -377,13 +393,13 @@ class ChairEvent implements GameEvent {
 
     const pp = ctx.player.pos;
     const d = dist(pp, this.pos);
-    if (d < 0.78 && sp > 0.4 && this.hitCooldown <= 0 && !ctx.player.ghost) {
+    if (d < 0.85 && sp > 0.4 && this.hitCooldown <= 0 && !ctx.player.ghost) {
       const nx = (pp.x - this.pos.x) / (d || 1);
       const nz = (pp.z - this.pos.z) / (d || 1);
       ctx.audio.bump();
       ctx.audio.chair();
-      ctx.shove(nx, nz, 0.35);
-      ctx.kick(nx, nz, 1.7);
+      ctx.shove(nx, nz, 0.55);
+      ctx.kick(nx, nz, 2.3);
       ctx.toast('Aj! Stolen krockade med dig!', 'bad', 1800);
       this.vel.x = -this.vel.x * 0.35;
       this.vel.z = -this.vel.z * 0.35;
@@ -474,14 +490,14 @@ class CourtesyEvent implements GameEvent {
     this.rig.body.rotation.z = Math.sin(this.t * 8) * 0.12;
 
     const d = dist(p, this.pos);
-    if (d < 0.74 && this.bumpCd <= 0 && !ctx.player.ghost) {
+    if (d < 0.88 && this.bumpCd <= 0 && !ctx.player.ghost) {
       const nx = (p.x - this.pos.x) / (d || 1);
       const nz = (p.z - this.pos.z) / (d || 1);
-      ctx.shove(nx, nz, 0.15);
-      ctx.kick(nx, nz, 0.8);
+      ctx.shove(nx, nz, 0.3);
+      ctx.kick(nx, nz, 1.4);
       ctx.audio.bump();
       ctx.shout('Kollega', 'Oj, förlåt!', 1100);
-      this.bumpCd = 1.0;
+      this.bumpCd = 0.8;
     }
     if (this.t > 18) this.done = true;
   }
@@ -535,10 +551,11 @@ export class VisitorEvent implements GameEvent {
   }
 
   static pickQuestion(ctx: EventCtx): Question {
-    const list: Question[] = [{ text: 'Hej! Var finns julgranen?', answer: 'S' }];
-    if (ctx.visitedKitchen) list.push({ text: 'Ursäkta, var ligger köket?', answer: 'N' });
+    const list: Question[] = [{ text: 'Hej! Vilket håll är det till julgranen?', answer: 'E' }];
+    if (ctx.visitedKitchen) list.push({ text: 'Ursäkta, vilket håll är det till köket?', answer: 'N' });
+    const deskAnswers: ('N' | 'S' | 'E' | 'W')[] = ['N', 'W', 'S', 'E'];
     ctx.greeted.forEach((i) => {
-      list.push({ text: `Var sitter ${ctx.names[i]}?`, answer: i < 2 ? 'W' : 'E' });
+      list.push({ text: `Vilket håll är det till ${possessive(ctx.names[i])} skrivbord?`, answer: deskAnswers[i] });
     });
     return list[Math.floor(Math.random() * list.length)];
   }
@@ -711,9 +728,9 @@ export class EventManager {
     const pick = options.filter((k) => k !== this.lastKind);
     const kind = pick[Math.floor(Math.random() * pick.length)] ?? 'chair';
     if (kind === 'chair') {
-      if (ctx.player.pos.z > wz(8.6)) {
-        const roomA = ctx.player.pos.x > wx(14) ? Math.random() < 0.35 : Math.random() < 0.65;
-        this.active = new ChairEvent(ctx, roomA);
+      const pp = ctx.player.pos;
+      if (roomAt(Math.floor(pp.x / CELL), Math.floor(pp.z / CELL)) === 'hall' && pp.z > 3.5 && pp.z < 15.5) {
+        this.active = new ChairEvent(ctx, pp.z > 9.5);
         this.lastKind = 'chair';
         this.count++;
       }
@@ -741,10 +758,9 @@ export class EventManager {
     const near = [-0.9, 0, 0.9].every((o) => ctx.world.isFloorAt(end.x + lat.x * o, end.z + lat.z * o));
     if (!near) return null;
     if (dist(end, ctx.world.junction) < 1.4) return null;
-    if (p.pos.z > wz(11.5) && p.pos.x > wx(9.5) && p.pos.x < wx(18.5)) return null;
+    if (dist(end, TREE_POS) < 3 || dist(p.pos, TREE_POS) < 3) return null;
     return new CourtesyEvent(ctx, end, axis);
   }
 }
 
 export const DOG_PET_RANGE = 1.9;
-void CELL;

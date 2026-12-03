@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameAudio } from './audio';
 import { CameraRig } from './camera';
-import { CHARACTERS, DESKS, ROUND_SECONDS, type Difficulty } from './config';
+import { CHARACTERS, DESKS, GRADES, PLAYER_START, ROUND_SECONDS, type Difficulty } from './config';
 import type { Effects } from './effects';
 import { EventManager, type EventCtx } from './events';
 import type { Input } from './input';
@@ -12,7 +12,7 @@ import type { TrayView } from './trayView';
 import { g } from './ui/glyphs';
 import type { Hud } from './ui/hud';
 import { resolvedNames, type ResultData, type Settings } from './ui/screens';
-import { wx, wz, type Pt, type World } from './world';
+import type { Pt, World } from './world';
 
 export interface RoundHost {
   openKitchen(preselect?: number): void;
@@ -39,9 +39,9 @@ const INTERACT_RADIUS = 1.55;
 export class Round {
   settings!: Settings;
   names: string[] = [];
-  mode: Difficulty = 'easy';
+  mode: Difficulty = 'latt';
   player: Player;
-  tray = new Tray('easy');
+  tray = new Tray('latt');
   orders = new OrderBook();
   events: EventManager;
   carried: Order | null = null;
@@ -111,7 +111,7 @@ export class Round {
     this.player.group.position.y = 0;
     this.player.group.rotation.x = 0;
     this.player.rig.holdTray(false);
-    const start = { x: wx(7.5), z: wz(4.2) };
+    const start = { ...PLAYER_START };
     this.player.teleport(start, Math.PI);
     d.cam.reset(Math.PI);
     this.ctx = this.buildCtx();
@@ -161,10 +161,11 @@ export class Round {
       },
       kick: (dx, dz, strength) => self.tray.kick(dx, dz, strength),
       shove: (dx, dz, dist) => {
-        self.player.pos.x += dx * dist;
-        self.player.pos.z += dz * dist;
-        self.player.vel.x += dx * dist * 6;
-        self.player.vel.z += dz * dist * 6;
+        const k = GRADES[self.mode].impulse;
+        self.player.pos.x += dx * dist * k;
+        self.player.pos.z += dz * dist * k;
+        self.player.vel.x += dx * dist * k * 7;
+        self.player.vel.z += dz * dist * k * 7;
         d.world.collide(self.player.pos, self.player.radius);
       },
       slapTray: () => self.slapTray(),
@@ -372,7 +373,7 @@ export class Round {
       this.bumpCd = 0.45;
       d.audio.bump();
       if (this.carried) {
-        this.tray.kick(-res.nx, -res.nz, Math.min(1.5, res.hitSpeed * 0.45));
+        this.tray.kick(-res.nx, -res.nz, Math.min(1.6, res.hitSpeed * 0.55));
         if (res.hitSpeed > 1.2 && this.chatterCd <= 0) {
           const c = CHARACTERS[this.settings.character];
           d.hud.say(c.name, pick(c.lines.bump), 2000);
@@ -383,7 +384,7 @@ export class Round {
 
     let tinX = 0;
     let tinZ = 0;
-    if (this.mode === 'hard') {
+    {
       const t = d.input.tilt;
       const f = d.cam.forward;
       const r = d.cam.right;
@@ -417,7 +418,7 @@ export class Round {
     this.d.trayView.sync(this.tray, a.x, a.y + this.player.group.position.y, a.z);
     const fwd = this.tray.tiltZ * Math.cos(this.player.heading) + this.tray.tiltX * Math.sin(this.player.heading);
     const side = this.tray.tiltX * Math.cos(this.player.heading) - this.tray.tiltZ * Math.sin(this.player.heading);
-    if (!this.player.ghost) this.player.setLean(carrying ? Math.max(-0.5, Math.min(0.5, fwd * 0.9)) : 0, carrying ? Math.max(-0.5, Math.min(0.5, -side * 0.9)) : 0);
+    if (!this.player.ghost) this.player.setLean(carrying ? Math.max(-0.5, Math.min(0.5, fwd * 1.2)) : 0, carrying ? Math.max(-0.5, Math.min(0.5, -side * 1.2)) : 0);
   }
 
   private promptFor(): string | null {

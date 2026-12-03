@@ -2,12 +2,14 @@ import {
   CHARACTERS,
   CHARACTER_IDS,
   DEFAULT_NAMES,
+  DIFFICULTIES,
   DIFFICULTY_INFO,
   ITEMS,
   ITEM_KINDS,
   type CharacterId,
   type Difficulty,
   type ItemKind,
+  parseDifficulty,
 } from '../config';
 import type { Order } from '../orders';
 import { canAddToLoadout, type Loadout } from '../tray';
@@ -27,14 +29,14 @@ export function loadSettings(): Settings {
       const s = JSON.parse(raw) as Partial<Settings>;
       return {
         character: s.character && CHARACTERS[s.character] ? s.character : 'martin',
-        difficulty: s.difficulty === 'hard' ? 'hard' : 'easy',
+        difficulty: parseDifficulty(s.difficulty),
         names: [0, 1, 2, 3].map((i) => (s.names?.[i] ?? (i === 0 ? 'Elias' : '')).toString().slice(0, 14)),
       };
     }
   } catch {
     /* ignore */
   }
-  return { character: 'martin', difficulty: 'easy', names: ['Elias', '', '', ''] };
+  return { character: 'martin', difficulty: 'latt', names: ['Elias', '', '', ''] };
 }
 
 export function saveSettings(s: Settings): void {
@@ -94,10 +96,10 @@ export function howToScreen(onBack: () => void): Screen {
         <div>
           <h3>Tangentbord</h3>
           <p>Gå: <kbd class="key">←</kbd><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="key">→</kbd></p>
-          <p>Tippa (svår): <kbd class="key">W</kbd><kbd class="key">A</kbd><kbd class="key">S</kbd><kbd class="key">D</kbd></p>
+          <p>Parera brickan: <kbd class="key">W</kbd><kbd class="key">A</kbd><kbd class="key">S</kbd><kbd class="key">D</kbd></p>
           <p>Använd/bekräfta: <kbd class="key">E</kbd> &nbsp; Paus/tillbaka: <kbd class="key">Esc</kbd></p>
           <h3>Xbox-kontroll</h3>
-          <p>Gå: vänster spak &nbsp; Tippa (svår): höger spak</p>
+          <p>Gå: vänster spak &nbsp; Parera brickan: höger spak</p>
           <p>Använd/bekräfta: <span class="pad a">A</span> &nbsp; Tillbaka: <span class="pad b">B</span> &nbsp; Paus: <span class="pad menu">☰</span></p>
           <p>Menyer: styrkors eller vänster spak. ±10 nötter: <span class="pad bumper">LB</span><span class="pad bumper">RB</span></p>
         </div>
@@ -166,7 +168,7 @@ export function setupScreen(
   const diffCards = root.querySelector('.diffs')!;
   const diffText = root.querySelector('.diff-text') as HTMLElement;
   const diffEls: HTMLElement[] = [];
-  const diffs: Difficulty[] = ['easy', 'hard'];
+  const diffs: Difficulty[] = DIFFICULTIES;
   const renderDiff = () => {
     diffEls.forEach((el, i) => el.classList.toggle('selected', diffs[i] === settings.difficulty));
     diffText.textContent = DIFFICULTY_INFO[settings.difficulty].text;
@@ -182,12 +184,19 @@ export function setupScreen(
     diffEls.push(el);
   });
   renderDiff();
-  const toggleDiff = () => {
-    settings.difficulty = settings.difficulty === 'easy' ? 'hard' : 'easy';
+  const stepDiff = (dir: number) => {
+    const i = diffs.indexOf(settings.difficulty);
+    settings.difficulty = diffs[(i + dir + diffs.length) % diffs.length];
     renderDiff();
     cb.onChange();
   };
-  const diffRow: Row = { el: diffCards.parentElement!, kind: 'choice', onLeft: toggleDiff, onRight: toggleDiff, onActivate: toggleDiff };
+  const diffRow: Row = {
+    el: diffCards.parentElement!,
+    kind: 'choice',
+    onLeft: () => stepDiff(-1),
+    onRight: () => stepDiff(1),
+    onActivate: () => stepDiff(1),
+  };
 
   const namesEl = root.querySelector('.names')!;
   const nameRows: Row[] = [0, 1, 2, 3].map((i) => {

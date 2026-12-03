@@ -1,54 +1,44 @@
-export const CELL = 1.25;
+import { CELL, MAP, MAP_H, MAP_W } from './layout';
+
+export { CELL, MAP, MAP_H, MAP_W };
 export const WALL_H = 2.7;
 export const ROUND_SECONDS = 180;
 
-export type Difficulty = 'easy' | 'hard';
+export type Difficulty = 'latt' | 'medel' | 'svar' | 'galenskap';
 export type CharacterId = 'martin' | 'mattias' | 'sandra';
 export type ItemKind = 'julmust' | 'julgrot' | 'blandade' | 'mandlar' | 'pepparkaka';
 
-/**
- * Kontorets planlösning (28 x 18 celler). '#' = vägg, '.' = golv.
- * Kök uppe till vänster, en korridor med skarp sväng, en fyrvägskorsning
- * (norr = köket, väst = rum A, öst = rum B, syd = lobbyn med julgranen).
- */
-export const MAP: string[] = [
-  '############################',
-  '#........###################',
-  '#........###################',
-  '#..............#############',
-  '#..............#############',
-  '#........####..#############',
-  '#........####..#############',
-  '#........####..#############',
-  '#############..#############',
-  '#..........................#',
-  '#..........................#',
-  '#........####..####........#',
-  '#........#........#........#',
-  '#........#........#........#',
-  '#........#........#........#',
-  '#........#........#........#',
-  '#........#........#........#',
-  '############################',
-];
+export interface PointM {
+  x: number;
+  z: number;
+}
 
-export const MAP_W = MAP[0].length;
-export const MAP_H = MAP.length;
+/** Alla koordinater nedan är meter i världen. */
+export const JUNCTION: PointM = { x: 7.8, z: 10.0 };
+export const KITCHEN_PC: PointM = { x: 15.0, z: 1.05 };
+export const KITCHEN_SPOT: PointM = { x: 15.0, z: 2.65 };
+export const PLAYER_START: PointM = { x: 15.8, z: 4.2 };
+export const TREE_POS: PointM = { x: 19.6, z: 5.8 };
+export const DOG_BASKET: PointM = { x: 23.4, z: 4.1 };
+/** Fönstret i lounge-rummets (S2) sydvägg (cellkolumner) och snödrivan utanför. */
+export const WINDOW_CELLS = { c0: 34, c1: 38, r: 12 };
+export const WINDOW_SPOT: PointM = { x: 22.8, z: 6.95 };
+export const SNOWDRIFT_POS: PointM = { x: 23.0, z: 10.6 };
+export const WINDOW_LANDING: PointM = { x: 22.5, z: 5.4 };
 
-export const JUNCTION = { c: 14, r: 10 };
-export const KITCHEN_PC = { c: 6.5, r: 1.55 };
-export const KITCHEN_SPOT = { c: 6.5, r: 3.0 };
-export const PLAYER_START = { c: 7.5, r: 4.2 };
-export const TREE_POS = { c: 14, r: 15 };
-export const WINDOW_CELLS = { c0: 12, c1: 15, r: 17 };
-export const SNOWDRIFT_POS = { c: 14, r: 19.3 };
-export const DOG_BASKET = { c: 11.3, r: 15.2 };
+export interface DeskDef {
+  x: number;
+  z: number;
+  spotX: number;
+  spotZ: number;
+  room: 'A1' | 'A2' | 'A3' | 'T1';
+}
 
-export const DESKS = [
-  { c: 2.8, r: 15.45, spotC: 2.8, spotR: 13.9 },
-  { c: 6.4, r: 15.45, spotC: 6.4, spotR: 13.9 },
-  { c: 21.0, r: 15.45, spotC: 21.0, spotR: 13.9 },
-  { c: 24.4, r: 15.45, spotC: 24.4, spotR: 13.9 },
+export const DESKS: DeskDef[] = [
+  { x: 2.4, z: 3.2, spotX: 2.4, spotZ: 1.75, room: 'A1' },
+  { x: 2.4, z: 9.4, spotX: 2.4, spotZ: 7.95, room: 'A2' },
+  { x: 2.4, z: 15.7, spotX: 2.4, spotZ: 14.25, room: 'A3' },
+  { x: 28.1, z: 7.6, spotX: 28.1, spotZ: 6.15, room: 'T1' },
 ];
 
 export const DEFAULT_NAMES = ['Elias', 'Maja', 'Bosse', 'Lisbet'];
@@ -180,13 +170,94 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
 
 export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[];
 
-export const DIFFICULTY_INFO: Record<Difficulty, { label: string; text: string }> = {
-  easy: {
+export interface GradeDef {
+  id: Difficulty;
+  label: string;
+  text: string;
+  /** Högsta gånghastighet (m/s). */
+  speed: number;
+  /** Tidskonstant för acceleration (s). Större = släpigare start och stopp. */
+  tau: number;
+  /** Hur mycket kroppen lutar brickan av acceleration, bromsning och svängar. */
+  lean: number;
+  /** Hur kraftigt lasten glider av ren tröghet. */
+  inertial: number;
+  /** Hur snabbt brickan följer lutningen. */
+  response: number;
+  /** Största lutning spelaren själv kan ge (WASD / höger spak). */
+  maxTilt: number;
+  /** Hur lätt lasten tar sig över kanten (1 = normalt). */
+  edge: number;
+  /** Multiplikator för alla knuffar från hinder, hund och kollegor. */
+  impulse: number;
+  /** Jämn vinglighet som man måste parera hela tiden. */
+  wobble: number;
+}
+
+export const GRADES: Record<Difficulty, GradeDef> = {
+  latt: {
+    id: 'latt',
     label: 'Lätt',
-    text: 'Gå med piltangenter/vänster spak. Brickan balanserar sig själv – bromsa och korrigera när den vinglar.',
+    text: 'Lugnt tempo. Kroppen lutar brickan lite när du startar, bromsar och svänger – parera med WASD/höger spak.',
+    speed: 2.0,
+    tau: 0.5,
+    lean: 0.6,
+    inertial: 0.28,
+    response: 7,
+    maxTilt: 0.55,
+    edge: 1.15,
+    impulse: 1.0,
+    wobble: 0,
   },
-  hard: {
+  medel: {
+    id: 'medel',
+    label: 'Medel',
+    text: 'Långsammare säkert tempo och tydligare lutning i svängar. Hinder och Kåda knuffar hårdare.',
+    speed: 1.85,
+    tau: 0.52,
+    lean: 0.85,
+    inertial: 0.4,
+    response: 8,
+    maxTilt: 0.5,
+    edge: 1.0,
+    impulse: 1.35,
+    wobble: 0,
+  },
+  svar: {
+    id: 'svar',
     label: 'Svår',
-    text: 'Fötter: piltangenter/vänster spak. Tippa bricka och överkropp med WASD/höger spak, helt oberoende.',
+    text: 'Kroppen svajar kraftigt framåt, bakåt och i varje sväng. Du måste hela tiden jobba emot med överkroppen.',
+    speed: 1.7,
+    tau: 0.5,
+    lean: 1.1,
+    inertial: 0.5,
+    response: 9,
+    maxTilt: 0.6,
+    edge: 1.0,
+    impulse: 1.8,
+    wobble: 0.03,
+  },
+  galenskap: {
+    id: 'galenskap',
+    label: 'Galenskap',
+    text: 'Julstress! Brickan vill hela tiden åt alla håll, hindren slår som tomtens släde och kontoret är fullt av överraskningar.',
+    speed: 1.55,
+    tau: 0.46,
+    lean: 1.35,
+    inertial: 0.58,
+    response: 10,
+    maxTilt: 0.65,
+    edge: 0.9,
+    impulse: 2.4,
+    wobble: 0.06,
   },
 };
+
+export const DIFFICULTIES = Object.keys(GRADES) as Difficulty[];
+export const DIFFICULTY_INFO = GRADES;
+
+export function parseDifficulty(v: unknown): Difficulty {
+  if (v === 'easy') return 'latt';
+  if (v === 'hard') return 'svar';
+  return (DIFFICULTIES as string[]).includes(v as string) ? (v as Difficulty) : 'latt';
+}

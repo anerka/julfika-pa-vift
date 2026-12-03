@@ -21,7 +21,7 @@ npm run dev
 |---|---|---|
 | Gå | Piltangenter | Vänster spak |
 | Interagera (köksdator, leverera, klappa Kåda) | E | A |
-| Luta brickan (Svår nivå) | W A S D | Höger spak |
+| Parera brickan med överkroppen | W A S D | Höger spak |
 | Pausa | Esc | Menu |
 | Menyer | Piltangenter + E / Esc | D-pad / vänster spak + A / B |
 
@@ -32,7 +32,11 @@ Spelet byter automatiskt mellan tangentbords- och kontrollsymboler.
 1. Gå till köksdatorn och välj en beställning, packa brickan.
 2. Bär brickan till rätt skrivbord och tryck E / A. Tappar du något räknas det av på poängen.
 3. Under rundan händer saker på kontoret: en rullande kontorsstol, "Efter dig"-dansen i korridoren, hunden Kåda som nosar efter nötter och en vilsen besökare som du måste peka ut vägen åt. Fel eller för sent svar slår brickan ur händerna – beställningen ligger då kvar på köksdatorn.
-4. Lätt nivå: brickan stabiliserar sig själv. Svår nivå: du lutar brickan själv.
+4. Fyra svårighetsgrader: **Lätt**, **Medel**, **Svår** och **Galenskap**. Ju högre grad, desto långsammare är det säkra tempot och desto mer lutar brickan när du går framåt/bakåt och svänger – du måste parera med W A S D (höger spak). Hunden, stolen, "Efter dig"-dansen och besökaren slår också hårdare.
+
+## Kontoret
+
+Planlösningen följer ritningen med dörrar bara där de är markerade: tre rum längst till vänster mot den långa korridoren, köket överst i mitten (med ett rum under), rummen österut mot det stora julgransrummet och de två höga rummen längst till höger. Det stora rummet längst ned i mitten är stängt (ingen dörr på ritningen). Fyra skrivbord finns i kontorsrummen, aldrig i köket.
 
 ## GitHub Pages (privat repo)
 
