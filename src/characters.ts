@@ -181,13 +181,15 @@ export interface DogRig {
   head: THREE.Group;
   legs: THREE.Group[];
   animate(phase: number, amount: number, excited: number): void;
+  /** Dynamitstickan: 'held' bärs bredvid huvudet, 'mouth' sitter i halsen. t = tid för gnistflimmer. */
+  setDynamite(mode: 'none' | 'held' | 'mouth', t: number): void;
 }
 
 export function makeDog(): DogRig {
   const group = new THREE.Group();
-  const fur = mat(0xb0763d);
-  const light = mat(0xf2dcb8);
-  const dark = mat(0x4e342e);
+  const fur = mat(0xf7f7f2);
+  const light = mat(0xffffff);
+  const dark = mat(0xcfd2d4);
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.7), fur);
   body.position.y = 0.42;
   group.add(body);
@@ -249,12 +251,44 @@ export function makeDog(): DogRig {
     group.add(p);
     legs.push(p);
   }
+  const dynamite = new THREE.Group();
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 10), mat(0xd32f2f, 0.5));
+  stick.rotation.x = Math.PI / 2;
+  dynamite.add(stick);
+  for (const z of [-0.07, 0.07]) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.025, 10), mat(0xfff3c4, 0.6));
+    band.rotation.x = Math.PI / 2;
+    band.position.z = z;
+    dynamite.add(band);
+  }
+  const fuseWire = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 6), mat(0x3e2723));
+  fuseWire.position.set(0, 0.05, -0.15);
+  fuseWire.rotation.x = -0.6;
+  dynamite.add(fuseWire);
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb300 }));
+  spark.position.set(0, 0.105, -0.2);
+  dynamite.add(spark);
+  dynamite.visible = false;
+  head.add(dynamite);
   shadowed(group);
   return {
     group,
     tail,
     head,
     legs,
+    setDynamite(mode, t) {
+      dynamite.visible = mode !== 'none';
+      if (mode === 'held') {
+        dynamite.position.set(0.24, 0.12, 0.2);
+        dynamite.rotation.set(-0.5, 0.2, 0.4);
+      } else if (mode === 'mouth') {
+        dynamite.position.set(0, -0.05, 0.3);
+        dynamite.rotation.set(0.05, 0, 0);
+      }
+      const f = 0.7 + Math.abs(Math.sin(t * 38)) * 0.7;
+      spark.scale.setScalar(f);
+      (spark.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 53) > 0 ? 0xffe082 : 0xff6f00);
+    },
     animate(phase, amount, excited) {
       legs.forEach((l, i) => (l.rotation.x = Math.sin(phase + (i % 2 ? Math.PI : 0) + (i > 1 ? 0.8 : 0)) * 0.7 * amount));
       tail.rotation.y = Math.sin(phase * 1.7 + 1) * (0.3 + excited * 0.8);

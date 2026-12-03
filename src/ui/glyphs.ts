@@ -1,7 +1,7 @@
 import { bindings, keyLabel, padLabel } from '../controls';
 import type { Device } from '../input';
 
-export type GlyphName = 'confirm' | 'back' | 'pause' | 'move' | 'tilt' | 'prev' | 'next' | 'nav' | 'adjust' | 'sprint' | 'kick';
+export type GlyphName = 'confirm' | 'back' | 'pause' | 'move' | 'tilt' | 'prev' | 'next' | 'nav' | 'adjust' | 'sprint' | 'kick' | 'dynamite';
 
 const key = (t: string) => `<kbd class="key">${t}</kbd>`;
 const btn = (t: string, cls: string) => `<span class="pad ${cls}">${t}</span>`;
@@ -23,6 +23,8 @@ export function glyph(name: GlyphName, device: Device): string {
         return bindings.sprintPad >= 10 ? btn(bindings.sprintPad === 10 ? 'L3' : 'R3', 'stick') : btn(padLabel(bindings.sprintPad), 'a');
       case 'kick':
         return btn(padLabel(bindings.kickPad), 'b');
+      case 'dynamite':
+        return btn(padLabel(bindings.dynPad), 'y');
       case 'prev':
         return btn('LB', 'bumper');
       case 'next':
@@ -52,6 +54,8 @@ export function glyph(name: GlyphName, device: Device): string {
       return key(keyLabel(bindings.sprintKey));
     case 'kick':
       return key(keyLabel(bindings.kickKey));
+    case 'dynamite':
+      return key(keyLabel(bindings.dynKey));
     case 'nav':
       return key('↑') + key('↓');
     case 'adjust':

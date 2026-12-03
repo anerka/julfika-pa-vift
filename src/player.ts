@@ -128,8 +128,26 @@ export class Player {
     this.group.rotation.y = this.heading;
   }
 
-  setLean(forward: number, side: number): void {
-    this.rig.body.rotation.x = forward;
-    this.rig.body.rotation.z = side;
+  private leanF = 0;
+  private leanS = 0;
+
+  /** Mjuk kroppslutning som alltid återgår till upprätt när målet är 0 (max ca 12 grader). */
+  setLean(forward: number, side: number, dt: number): void {
+    const MAX = 0.21;
+    const tf = Math.max(-MAX, Math.min(MAX, forward));
+    const ts = Math.max(-MAX, Math.min(MAX, side));
+    const k = 1 - Math.exp(-dt * 9);
+    this.leanF += (tf - this.leanF) * k;
+    this.leanS += (ts - this.leanS) * k;
+    if (Math.abs(this.leanF) < 0.002 && tf === 0) this.leanF = 0;
+    if (Math.abs(this.leanS) < 0.002 && ts === 0) this.leanS = 0;
+    this.rig.body.rotation.order = 'ZXY';
+    this.rig.body.rotation.x = this.leanF;
+    this.rig.body.rotation.z = this.leanS;
+  }
+
+  resetLean(): void {
+    this.leanF = this.leanS = 0;
+    this.rig.body.rotation.set(0, 0, 0);
   }
 }

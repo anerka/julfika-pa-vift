@@ -47,6 +47,18 @@ export interface StepExtras {
 }
 
 const G = 9.8;
+/** Visuell lutning av brickan = tilt * TILT_VIEW_GAIN. Aldrig mer än 45 grader. */
+export const TILT_VIEW_GAIN = 1.4;
+export const MAX_TILT_ANGLE = Math.PI / 4;
+export const TILT_CAP = MAX_TILT_ANGLE / TILT_VIEW_GAIN;
+
+function capTilt(v: { x: number; z: number }): void {
+  const m = Math.hypot(v.x, v.z);
+  if (m > TILT_CAP) {
+    v.x *= TILT_CAP / m;
+    v.z *= TILT_CAP / m;
+  }
+}
 export const TRAY_RADIUS = 0.36;
 const SLOSH_OMEGA = 9;
 const SLOSH_DAMP = 0.1;
@@ -190,8 +202,10 @@ export class Tray {
         it.svz += dz * power * 4;
       }
     }
-    this.tiltX += dx * power * 0.14;
-    this.tiltZ += dz * power * 0.14;
+    const t = { x: this.tiltX + dx * power * 0.14, z: this.tiltZ + dz * power * 0.14 };
+    capTilt(t);
+    this.tiltX = t.x;
+    this.tiltZ = t.z;
   }
 
   counts(): Record<ItemKind, number> {
@@ -219,22 +233,23 @@ export class Tray {
     return events;
   }
 
+  /** Mild, långsamt vandrande lutning (bias) som brickan alltid har. Växer lite om den lämnas oparerad. */
   private updateDrift(dt: number, g: (typeof GRADES)[Difficulty], sprint: number): void {
     this.age += dt;
-    const ramp = Math.max(0, Math.min(1, (this.age - 0.5) / 1.2));
+    const ramp = Math.max(0, Math.min(1, (this.age - 0.5) / 1.5));
     this.driftTimer -= dt;
     if (this.driftTimer <= 0) {
-      this.driftTimer = 1.3 + this.rng() * 2.4;
-      this.driftGoal = this.driftAng + (this.rng() - 0.5) * 2.6 + (this.rng() < 0.18 ? Math.PI : 0);
+      this.driftTimer = 2.5 + this.rng() * 2.5;
+      this.driftGoal = this.driftAng + (this.rng() - 0.5) * 2.2;
     }
     let da = this.driftGoal - this.driftAng;
     da = Math.atan2(Math.sin(da), Math.cos(da));
-    this.driftAng += da * (1 - Math.exp(-dt * 1.1));
+    this.driftAng += da * (1 - Math.exp(-dt * 0.7));
     const sm = Math.hypot(this.slopeX, this.slopeZ);
-    if (sm > 0.2) this.instab = Math.min(3.1, this.instab + dt * 0.95);
-    else this.instab = Math.max(1, this.instab - dt * 1.0);
-    const amp = g.drift * ramp * this.instab * (1 + 0.35 * sprint);
-    const k = 1 - Math.exp(-dt * 2.5);
+    if (sm > 0.22) this.instab = Math.min(1.5, this.instab + dt * 0.3);
+    else this.instab = Math.max(1, this.instab - dt * 0.8);
+    const amp = g.drift * ramp * this.instab * (1 + 0.3 * sprint);
+    const k = 1 - Math.exp(-dt * 2);
     this.driftX += (Math.cos(this.driftAng) * amp - this.driftX) * k;
     this.driftZ += (Math.sin(this.driftAng) * amp - this.driftZ) * k;
   }
@@ -250,10 +265,13 @@ export class Tray {
     const wobZ = g.wobble * (Math.sin(this.clock * 1.3 + 2.1) + 0.6 * Math.sin(this.clock * 2.6));
     const kk = 1 - Math.exp(-dt * g.response);
     this.updateDrift(dt, g, ext.sprint ?? 0);
-    const targetX = (-g.lean * this.accX) / G + tinX * g.maxTilt + wobX + this.driftX + (ext.swayX ?? 0);
-    const targetZ = (-g.lean * this.accZ) / G + tinZ * g.maxTilt + wobZ + this.driftZ + (ext.swayZ ?? 0);
-    this.tiltX += (targetX - this.tiltX) * kk;
-    this.tiltZ += (targetZ - this.tiltZ) * kk;
+    const target = {
+      x: (-g.lean * this.accX) / G + tinX * g.maxTilt + wobX + this.driftX + (ext.swayX ?? 0),
+      z: (-g.lean * this.accZ) / G + tinZ * g.maxTilt + wobZ + this.driftZ + (ext.swayZ ?? 0),
+    };
+    capTilt(target);
+    this.tiltX += (target.x - this.tiltX) * kk;
+    this.tiltZ += (target.z - this.tiltZ) * kk;
     let sx = this.tiltX + (-this.accX / G) * g.inertial;
     let sz = this.tiltZ + (-this.accZ / G) * g.inertial;
     const sm = Math.hypot(sx, sz);

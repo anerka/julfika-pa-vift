@@ -18,6 +18,7 @@ export class CameraRig {
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private ready = false;
+  private shakeAmt = 0;
 
   get forward(): Pt {
     return { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
@@ -77,7 +78,18 @@ export class CameraRig {
       this.look.lerp(lookAt, 1 - Math.exp(-dt * 6));
     }
     this.camera.position.copy(this.pos);
+    if (this.shakeAmt > 0.002) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmt;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmt;
+      this.camera.position.z += (Math.random() - 0.5) * this.shakeAmt;
+      this.shakeAmt *= Math.exp(-dt * 5);
+    } else this.shakeAmt = 0;
     this.camera.lookAt(this.look);
+  }
+
+  /** Kort skakning (t.ex. explosion). amount i meter. */
+  shake(amount: number): void {
+    this.shakeAmt = Math.max(this.shakeAmt, amount);
   }
 
   orbit(t: number): void {

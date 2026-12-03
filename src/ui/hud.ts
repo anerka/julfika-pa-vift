@@ -25,6 +25,8 @@ export class Hud {
   private modeEl: HTMLElement;
   private staminaEl: HTMLElement;
   private chaseEl: HTMLElement;
+  private fuseEl: HTMLElement;
+  private lastFuse = '';
   private lastChase = '';
   private meter: HTMLCanvasElement;
   private minimap: HTMLCanvasElement;
@@ -51,6 +53,7 @@ export class Hud {
       <div class="mode-chip h-mode"></div>
       <div class="stamina h-stamina"><span>Spring</span><div class="st-bar"><i></i></div><span class="st-key">${g('sprint')}</span></div>
       <div class="chase h-chase"></div>
+      <div class="fuse h-fuse"></div>
       <div class="hud-bottom">
         <div class="balance h-balance">
           <canvas class="meter" width="170" height="170"></canvas>
@@ -77,6 +80,7 @@ export class Hud {
     this.modeEl = q('.h-mode');
     this.staminaEl = q('.h-stamina');
     this.chaseEl = q('.h-chase');
+    this.fuseEl = q('.h-fuse');
     this.meter = q('.meter');
     this.minimap = q('.minimap');
     this.mapBase = document.createElement('canvas');
@@ -99,6 +103,7 @@ export class Hud {
     this.lastPrompt = '';
     this.lastObj = '';
     this.setChase(null);
+    this.setFuse(null);
     this.toastEl.classList.remove('show');
     this.bubbleEl.classList.remove('show');
     this.resultEl.classList.remove('show');
@@ -119,6 +124,14 @@ export class Hud {
     this.staminaEl.classList.toggle('active', sprinting);
     this.staminaEl.classList.toggle('tired', tired);
     this.staminaEl.classList.toggle('full', frac >= 0.999 && !sprinting);
+  }
+
+  setFuse(htmlText: string | null): void {
+    const v = htmlText ?? '';
+    if (v === this.lastFuse) return;
+    this.lastFuse = v;
+    this.fuseEl.innerHTML = v;
+    this.fuseEl.classList.toggle('show', !!v);
   }
 
   setChase(htmlText: string | null): void {

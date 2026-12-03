@@ -5,6 +5,8 @@ export interface Bindings {
   sprintPad: number;
   kickKey: string;
   kickPad: number;
+  dynKey: string;
+  dynPad: number;
   /** Byt spakar: vänster spak parerar brickan, höger spak går. */
   swapSticks: boolean;
 }
@@ -14,6 +16,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   sprintPad: 10,
   kickKey: 'KeyF',
   kickPad: 2,
+  dynKey: 'KeyG',
+  dynPad: 3,
   swapSticks: false,
 };
 
@@ -88,6 +92,8 @@ export function loadBindings(): Bindings {
         sprintPad: Number.isInteger(b.sprintPad) && !RESERVED_PAD.has(b.sprintPad as number) ? (b.sprintPad as number) : DEFAULT_BINDINGS.sprintPad,
         kickKey: typeof b.kickKey === 'string' && !RESERVED_KEYS.has(b.kickKey) ? b.kickKey : DEFAULT_BINDINGS.kickKey,
         kickPad: Number.isInteger(b.kickPad) && !RESERVED_PAD.has(b.kickPad as number) ? (b.kickPad as number) : DEFAULT_BINDINGS.kickPad,
+        dynKey: typeof b.dynKey === 'string' && !RESERVED_KEYS.has(b.dynKey) ? b.dynKey : DEFAULT_BINDINGS.dynKey,
+        dynPad: Number.isInteger(b.dynPad) && !RESERVED_PAD.has(b.dynPad as number) ? (b.dynPad as number) : DEFAULT_BINDINGS.dynPad,
         swapSticks: !!b.swapSticks,
       };
     }

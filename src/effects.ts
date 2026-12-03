@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameAudio } from './audio';
 import type { ItemKind } from './config';
+import { DogGibs } from './gibs';
 import { makeItemMesh } from './trayView';
 import type { World } from './world';
 
@@ -43,6 +44,7 @@ export interface FloorNut {
 }
 
 const dropGeo = new THREE.SphereGeometry(0.03, 6, 6);
+const BLOOD_COLORS = [0x8e0c0c, 0xb01818, 0x6f0808];
 const puddleGeo = new THREE.CircleGeometry(1, 24);
 
 export class Effects {
@@ -51,8 +53,13 @@ export class Effects {
   private falling: Falling[] = [];
   private debris: THREE.Object3D[] = [];
   floorNuts: FloorNut[] = [];
+  private gibs: DogGibs;
 
-  constructor(private scene: THREE.Scene, private world: World, private audio: GameAudio) {}
+  constructor(private scene: THREE.Scene, private world: World, private audio: GameAudio) {
+    this.gibs = new DogGibs(scene, world, (x, z, amount) => {
+      if (this.world.isFloorAt(x, z)) this.addPuddle(x, z, amount, BLOOD_COLORS[Math.floor(Math.random() * BLOOD_COLORS.length)]);
+    });
+  }
 
   reset(): void {
     for (const d of this.droplets) this.scene.remove(d.mesh);
@@ -64,6 +71,7 @@ export class Effects {
     this.falling = [];
     this.debris = [];
     this.floorNuts = [];
+    this.gibs.reset();
   }
 
   spillJuice(origin: { x: number; y: number; z: number }, dx: number, dz: number, amount: number, color = 0x6b2410): void {
@@ -85,6 +93,22 @@ export class Effects {
       });
     }
     this.audio.spill(Math.min(1.5, 0.4 + amount * 2));
+  }
+
+  /** Kåda exploderar: bitar, blodstänk på golvet, eldklot och rök. */
+  explodeDog(origin: { x: number; y: number; z: number }): void {
+    this.gibs.burst(origin);
+    for (let i = 0; i < 70; i++) {
+      const color = BLOOD_COLORS[i % BLOOD_COLORS.length];
+      const mesh = new THREE.Mesh(dropGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.25 }));
+      mesh.scale.setScalar(0.9 + Math.random() * 1.8);
+      mesh.position.set(origin.x, origin.y, origin.z);
+      this.scene.add(mesh);
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 0.8 + Math.pow(Math.random(), 0.7) * 6.2;
+      this.droplets.push({ mesh, vx: Math.cos(ang) * sp, vy: 1.5 + Math.random() * 6, vz: Math.sin(ang) * sp, amount: 0.22 + Math.random() * 0.2, color });
+    }
+    this.audio.explosion();
   }
 
   dropItem(kind: ItemKind, origin: { x: number; y: number; z: number }, vx: number, vz: number): void {
@@ -117,7 +141,7 @@ export class Effects {
       this.scene.add(mesh);
       near = { mesh, x, z, radius: 0.05, target: 0.1, color };
       this.puddles.push(near);
-      if (this.puddles.length > 40) {
+      if (this.puddles.length > 80) {
         const old = this.puddles.shift()!;
         this.scene.remove(old.mesh);
       }
@@ -139,6 +163,7 @@ export class Effects {
   }
 
   update(dt: number): void {
+    this.gibs.update(dt);
     for (let i = this.droplets.length - 1; i >= 0; i--) {
       const d = this.droplets[i];
       d.vy -= 9.8 * dt;

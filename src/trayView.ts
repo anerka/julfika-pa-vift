@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ITEMS, type ItemKind } from './config';
-import { TRAY_RADIUS, type Tray, type TrayItem } from './tray';
+import { TILT_VIEW_GAIN, TRAY_RADIUS, type Tray, type TrayItem } from './tray';
 
 const NUT_COLORS = [0x8d5a2b, 0xa0703a, 0x6d4020, 0xb98b53];
 const LIQUID = 0x6b2410;
@@ -123,7 +123,7 @@ export class TrayView {
 
   sync(tray: Tray, x: number, y: number, z: number): void {
     this.pivot.position.set(x, y, z);
-    this.pivot.rotation.set(tray.tiltZ * 1.4, 0, -tray.tiltX * 1.4);
+    this.pivot.rotation.set(tray.tiltZ * TILT_VIEW_GAIN, 0, -tray.tiltX * TILT_VIEW_GAIN);
     const alive = new Set<number>();
     for (const it of tray.items) {
       alive.add(it.id);

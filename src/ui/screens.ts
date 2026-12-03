@@ -93,17 +93,17 @@ export function howToScreen(onBack: () => void): Screen {
             <li>Full poäng ger du genom rätt antal och <b>fulla</b> julmustglas.</li>
           </ol>
           <p>Balansmätaren: <b>linjen</b> visar brickans lutning, <b>pricken</b> visar åt vilket håll lasten glider. Brickan <b>driver hela tiden åt ett håll</b> och gungar när du går – parera hela vägen, annars glider allt av.</p>
-          <p><b>Kåda</b> (kontorshunden): ${g('confirm')} tar upp honom (utan bricka). Bär honom till fönstret vid granen: ${g('confirm')} <b>kastar ut</b> honom, ${g('kick')} <b>sparkar ut</b> honom. <b>Grinchen</b> dyker upp ibland – spring ifrån honom med ${g('sprint')}!</p>
+          <p><b>Kåda</b> (kontorshunden): ${g('confirm')} tar upp honom (utan bricka). Bär honom till fönstret vid granen: ${g('confirm')} <b>kastar ut</b> honom, ${g('kick')} <b>sparkar ut</b> honom. Eller ${g('dynamite')} <b>tänd en dynamitstav</b>, ${g('confirm')} stoppa den i halsen på honom och spring – du har <b>3 sekunder</b>! <b>Grinchen</b> dyker upp ibland – spring ifrån honom med ${g('sprint')}!</p>
         </div>
         <div>
           <h3>Tangentbord</h3>
           <p>Gå: <kbd class="key">←</kbd><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="key">→</kbd></p>
           <p>Parera brickan: <kbd class="key">W</kbd><kbd class="key">A</kbd><kbd class="key">S</kbd><kbd class="key">D</kbd></p>
-          <p>Spring: <kbd class="key">Shift</kbd> &nbsp; Sparka ut Kåda: <kbd class="key">F</kbd></p>
+          <p>Spring: <kbd class="key">Shift</kbd> &nbsp; Sparka ut Kåda: <kbd class="key">F</kbd> &nbsp; Dynamit: <kbd class="key">G</kbd></p>
           <p>Använd/bekräfta: <kbd class="key">E</kbd> &nbsp; Paus/tillbaka: <kbd class="key">Esc</kbd></p>
           <h3>Xbox-kontroll</h3>
           <p>Gå: vänster spak &nbsp; Parera brickan: höger spak &nbsp; Spring: tryck <b>vänster spak</b> (L3)</p>
-          <p>Sparka ut Kåda: <span class="pad x">X</span> &nbsp; <small>(alla knappar kan ändras under Kontroller)</small></p>
+          <p>Sparka ut Kåda: <span class="pad x">X</span> &nbsp; Dynamit: <span class="pad y">Y</span> &nbsp; <small>(alla knappar kan ändras under Kontroller)</small></p>
           <p>Använd/bekräfta: <span class="pad a">A</span> &nbsp; Tillbaka: <span class="pad b">B</span> &nbsp; Paus: <span class="pad menu">☰</span></p>
           <p>Menyer: styrkors eller vänster spak. ±10 nötter: <span class="pad bumper">LB</span><span class="pad bumper">RB</span></p>
         </div>

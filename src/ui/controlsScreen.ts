@@ -3,13 +3,15 @@ import type { Input } from '../input';
 import { g } from './glyphs';
 import { Screen, html, type Row } from './screen';
 
-type Slot = 'sprintKey' | 'sprintPad' | 'kickKey' | 'kickPad';
+type Slot = 'sprintKey' | 'sprintPad' | 'kickKey' | 'kickPad' | 'dynKey' | 'dynPad';
 
 const SLOTS: { slot: Slot; label: string; pad: boolean }[] = [
   { slot: 'sprintKey', label: 'Spring – tangentbord', pad: false },
   { slot: 'sprintPad', label: 'Spring – kontroll', pad: true },
   { slot: 'kickKey', label: 'Sparka ut Kåda – tangentbord', pad: false },
   { slot: 'kickPad', label: 'Sparka ut Kåda – kontroll', pad: true },
+  { slot: 'dynKey', label: 'Dynamit på Kåda – tangentbord', pad: false },
+  { slot: 'dynPad', label: 'Dynamit på Kåda – kontroll', pad: true },
 ];
 
 const valueOf = (slot: Slot): string => {

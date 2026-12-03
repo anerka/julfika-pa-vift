@@ -259,6 +259,10 @@ kbd.key {
 .pad.b {
   background: #e53935;
 }
+.pad.y {
+  background: #f9a825;
+  color: #222;
+}
 .pad.menu {
   background: #555;
   border-radius: 8px;
@@ -1037,6 +1041,34 @@ kbd.key {
   background: rgba(46, 125, 50, 0.92);
   border: 3px solid #c62828;
   display: none;
+}
+.fuse {
+  position: absolute;
+  top: 205px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 26px;
+  border-radius: 14px;
+  font-size: 26px;
+  font-weight: 900;
+  text-align: center;
+  background: rgba(183, 28, 28, 0.94);
+  border: 3px solid #fff3c4;
+  color: #fff;
+  display: none;
+}
+.fuse b {
+  font-size: 40px;
+  color: #ffe082;
+}
+.fuse.show {
+  display: block;
+  animation: fusepulse 0.3s ease-in-out infinite alternate;
+}
+@keyframes fusepulse {
+  to {
+    transform: translateX(-50%) scale(1.08);
+  }
 }
 .chase.show {
   display: block;

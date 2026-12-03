@@ -57,10 +57,12 @@ export class Round {
   active = false;
 
   stamina = 1;
+  private frameDt = 1 / 60;
   private sprintLock = false;
   private sprintRest = 0;
   private sprintAmt = 0;
   private stunT = 0;
+  private knock = { x: 0, z: 0 };
   private chatter = new ColleagueChatter();
   private ctx!: EventCtx;
   private chatterCd = 0;
@@ -113,6 +115,7 @@ export class Round {
     this.sprintRest = 0;
     this.sprintAmt = 0;
     this.stunT = 0;
+    this.knock = { x: 0, z: 0 };
     this.chatter.reset();
     this.active = true;
 
@@ -126,6 +129,7 @@ export class Round {
     this.player.rig.holdTray(false);
     const start = { ...PLAYER_START };
     this.player.teleport(start, Math.PI);
+    this.player.resetLean();
     d.cam.reset(Math.PI);
     this.ctx = this.buildCtx();
     this.events.reset(this.ctx);
@@ -201,6 +205,17 @@ export class Round {
         self.stunT = Math.max(self.stunT, seconds);
       },
       slapTray: () => self.slapTray(),
+      explodeDog: (origin) => d.effects.explodeDog(origin),
+      shake: (amount) => d.cam.shake(amount),
+      blast: (dx, dz, strength) => {
+        self.knock.x += dx * strength * 12;
+        self.knock.z += dz * strength * 12;
+        if (self.carried) self.tray.kick(dx, dz, strength * 1.5);
+        if (strength > 0.3) {
+          self.stunT = Math.max(self.stunT, 0.35 + strength * 0.9);
+          d.hud.toast(strength > 0.65 ? 'BANG! Tryckvågen slog dig av fötterna!' : 'BANG! Du vacklar till av tryckvågen.', 'bad', 2200);
+        }
+      },
       addBonus: (points, label) => {
         self.score += points;
         self.bonus += points;
@@ -298,6 +313,10 @@ export class Round {
     const ctx = this.ctx;
     const dog = this.events.dog;
     if (dog.carried) {
+      if (dog.lit) {
+        dog.stuffDynamite(ctx);
+        return;
+      }
       if (dog.nearWindow(ctx)) dog.tossOut(ctx, 'throw');
       else dog.putDown(ctx);
       return;
@@ -327,9 +346,21 @@ export class Round {
   interactKick(): void {
     if (this.blocked) return;
     const dog = this.events.dog;
-    if (!dog.carried) return;
+    if (!dog.carried || dog.lit) return;
     if (dog.nearWindow(this.ctx)) dog.tossOut(this.ctx, 'kick');
     else this.d.hud.toast('Gå fram till fönstret för att sparka ut Kåda.', 'info', 1800);
+  }
+
+  /** Dynamitknappen: tänd en stav på Kåda (när man bär honom), eller släck den igen. */
+  interactDynamite(): void {
+    if (this.blocked) return;
+    const dog = this.events.dog;
+    if (!dog.carried) {
+      if (dog.canPickUp(this.ctx)) this.d.hud.toast('Ta upp Kåda först, tänd sedan dynamiten.', 'info', 2000);
+      return;
+    }
+    if (dog.lit) dog.extinguish(this.ctx);
+    else dog.lightDynamite(this.ctx);
   }
 
   private deliver(deskIndex: number): void {
@@ -405,6 +436,7 @@ export class Round {
 
   update(dt: number): void {
     const d = this.d;
+    this.frameDt = dt;
     this.time += dt;
     this.chatterCd = Math.max(0, this.chatterCd - dt);
     this.bumpCd = Math.max(0, this.bumpCd - dt);
@@ -427,6 +459,15 @@ export class Round {
     const grade = GRADES[this.mode];
     const speed = this.player.speedFor(this.mode) * (sprinting ? grade.sprintBoost : 1) * len;
     const res = this.player.update(dt, wish, speed, this.player.tauFor(this.mode) * (sprinting ? 0.85 : 1), d.world, frozen);
+
+    if (Math.hypot(this.knock.x, this.knock.z) > 0.05) {
+      this.player.pos.x += this.knock.x * dt;
+      this.player.pos.z += this.knock.z * dt;
+      d.world.collide(this.player.pos, this.player.radius);
+      const decay = Math.exp(-dt * 6);
+      this.knock.x *= decay;
+      this.knock.z *= decay;
+    } else this.knock = { x: 0, z: 0 };
 
     if (res.hit && res.hitSpeed > 0.5 && this.bumpCd <= 0) {
       this.bumpCd = 0.45;
@@ -517,9 +558,12 @@ export class Round {
     const a = this.player.trayAnchor();
     this.d.trayView.pivot.visible = carrying && !this.player.ghost;
     this.d.trayView.sync(this.tray, a.x, a.y + this.player.group.position.y, a.z);
-    const fwd = this.tray.tiltZ * Math.cos(this.player.heading) + this.tray.tiltX * Math.sin(this.player.heading);
-    const side = this.tray.tiltX * Math.cos(this.player.heading) - this.tray.tiltZ * Math.sin(this.player.heading);
-    if (!this.player.ghost) this.player.setLean(carrying ? Math.max(-0.5, Math.min(0.5, fwd * 1.2)) : 0, carrying ? Math.max(-0.5, Math.min(0.5, -side * 1.2)) : 0);
+    if (!this.player.ghost) {
+      const t = this.tray;
+      const fwd = t.tiltZ * Math.cos(this.player.heading) + t.tiltX * Math.sin(this.player.heading);
+      const side = t.tiltX * Math.cos(this.player.heading) - t.tiltZ * Math.sin(this.player.heading);
+      this.player.setLean(carrying ? fwd * 0.5 : 0, carrying ? -side * 0.5 : 0, this.frameDt);
+    }
   }
 
   private promptFor(): string | null {
@@ -527,10 +571,12 @@ export class Round {
     const p = this.player.pos;
     const dog = this.events.dog;
     if (dog.carried) {
+      if (dog.lit) return `${g('confirm')} <b>Stoppa dynamiten i halsen på Kåda!</b> &nbsp;·&nbsp; ${g('dynamite')} Släck`;
       return dog.nearWindow(this.ctx)
-        ? `${g('confirm')} Kasta ut Kåda &nbsp;·&nbsp; ${g('kick')} Sparka ut Kåda`
-        : `${g('confirm')} Släpp Kåda &nbsp;·&nbsp; <small>bär honom till fönstret vid granen</small>`;
+        ? `${g('confirm')} Kasta ut Kåda &nbsp;·&nbsp; ${g('kick')} Sparka ut &nbsp;·&nbsp; ${g('dynamite')} Tänd dynamit`
+        : `${g('confirm')} Släpp Kåda &nbsp;·&nbsp; ${g('dynamite')} Tänd dynamit &nbsp;·&nbsp; <small>fönstret vid granen: kasta/sparka ut</small>`;
     }
+    if (dog.fusing) return null;
     if (dog.canPickUp(this.ctx)) {
       return `${g('confirm')} Ta upp Kåda`;
     }

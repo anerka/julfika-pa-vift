@@ -36,6 +36,11 @@ export interface EventCtx {
   /** Fryser spelaren en kort stund (snubblar, blir ertad). */
   stun(seconds: number): void;
   slapTray(): void;
+  /** Kådas explosion: bitar, blodstänk, ljud och skakning vid origin. */
+  explodeDog(origin: { x: number; y: number; z: number }): void;
+  /** Tryckvåg mot spelaren: riktning bort från explosionen, styrka 0..1 (närmare = starkare). */
+  blast(dx: number, dz: number, strength: number): void;
+  shake(amount: number): void;
   addBonus(points: number, label: string): void;
   fallLine(): string;
 }

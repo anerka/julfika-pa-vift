@@ -197,6 +197,28 @@ export class GameAudio {
       this.voiced(base * 1.3, 700, 1250, 0.14, 0.2 * power, d, base * 0.75);
     }
   }
+  /** Tänd stubin: skarpt fräsande tändstickssprak. */
+  ignite(): void {
+    this.noise(0.35, 0.16, 3500, 0.8, 'highpass', 0, 6000);
+    this.tone(900, 0.08, 'triangle', 0.06, 1500);
+  }
+  /** Fräsande stubin som brinner (spelas om flera gånger per sekund). */
+  fuse(): void {
+    if (!this.gate('fuse', 0.14)) return;
+    this.noise(0.18, 0.07, 4200 + Math.random() * 1500, 0.9, 'highpass');
+  }
+  /** Nedräkningstick till explosionen. */
+  fuseTick(final = false): void {
+    this.tone(final ? 1250 : 900, 0.09, 'triangle', 0.14);
+  }
+  /** Mullrande explosion: tryckvåg, bas och rasslande skräp. */
+  explosion(): void {
+    this.noise(0.9, 0.55, 1800, 0.5, 'lowpass', 0, 90, 0.004);
+    this.noise(0.25, 0.4, 3500, 0.7, 'bandpass', 0, 800, 0.002);
+    this.tone(110, 0.8, 'sine', 0.55, 32);
+    this.tone(62, 0.9, 'triangle', 0.35, 28);
+    for (let i = 0; i < 6; i++) this.noise(0.1, 0.12, 900 + Math.random() * 1400, 1.2, 'bandpass', 0.3 + i * 0.12 + Math.random() * 0.08);
+  }
   yelp(): void {
     this.voiced(520, 800, 2100, 0.12, 0.16, 0, 900);
     this.voiced(880, 900, 2300, 0.2, 0.14, 0.12, 420);

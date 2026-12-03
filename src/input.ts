@@ -1,6 +1,6 @@
 import { bindings, RESERVED_KEYS, RESERVED_PAD, type Bindings } from './controls';
 
-export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'prev' | 'next' | 'kick';
+export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'prev' | 'next' | 'kick' | 'dynamite';
 export type Capture = { kind: 'key'; code: string } | { kind: 'pad'; button: number } | { kind: 'cancel' } | { kind: 'reserved' };
 export type Device = 'keyboard' | 'gamepad';
 
@@ -106,6 +106,7 @@ export class Input {
     }
     if (down) {
       if (!typing && !e.repeat && code === this.bindings.kickKey) this.push('kick');
+      if (!typing && !e.repeat && code === this.bindings.dynKey) this.push('dynamite');
       if (code === 'ArrowUp') this.push('up');
       else if (code === 'ArrowDown') this.push('down');
       else if (!typing) {
@@ -210,6 +211,7 @@ export class Input {
         if (now[i] && !this.padButtons[i]) this.push(a);
       };
       edge(this.bindings.kickPad, 'kick');
+      edge(this.bindings.dynPad, 'dynamite');
       edge(0, 'confirm');
       edge(1, 'back');
       edge(9, 'pause');

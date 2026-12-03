@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DESKS, DIFFICULTIES, GRADES, MAP, parseDifficulty } from '../src/config';
 import { CELL, DOORS, ROOMS, roomAt } from '../src/layout';
-import { Tray } from '../src/tray';
+import { MAX_TILT_ANGLE, TILT_VIEW_GAIN, Tray } from '../src/tray';
 import { OrderBook, scoreDelivery } from '../src/orders';
 
 function seeded(seed: number) {
@@ -132,6 +132,8 @@ describe('grader', () => {
   it('kompenserar man med bålen går det bra på lätt men inte utan på galenskap', () => {
     expect(loss('latt', 1)).toBeLessThan(1);
     expect(loss('galenskap', 1)).toBeGreaterThanOrEqual(loss('latt', 1));
+    expect(loss('galenskap', 1)).toBeLessThan(4);
+    expect(loss('svar', 1)).toBeLessThan(2);
     expect(loss('galenskap', 0)).toBeGreaterThan(5);
   });
 });
@@ -145,16 +147,44 @@ describe('bricka', () => {
     expect(tray.glassFills()[0]).toBeGreaterThan(0.9);
   });
 
-  it('om man släpper spaken glider allt av inom några sekunder (ständig balansering krävs)', () => {
+  it('brickan har alltid en mild lutning (bias) som växer fram när spaken släpps', () => {
     for (const grade of DIFFICULTIES) {
-      let lost = 0;
-      for (let seed = 1; seed <= 5; seed++) {
-        const tray = new Tray(grade);
-        tray.load({ blandade: 10, julmust: 1 }, seeded(seed));
-        for (let i = 0; i < 60 * 12; i++) tray.step(1 / 60, 0, 0, 0, 0);
-        lost += tray.lostItems + tray.spilledJuice;
+      const tray = new Tray(grade);
+      tray.load({ blandade: 10, julmust: 1 }, seeded(4));
+      for (let i = 0; i < 60 * 6; i++) tray.step(1 / 60, 0, 0, 0, 0);
+      const tilt = Math.hypot(tray.tiltX, tray.tiltZ);
+      expect(tilt, grade).toBeGreaterThan(0.06);
+      expect(tilt, grade).toBeLessThan(0.34);
+    }
+  });
+
+  it('motsatt spak gör brickan plan igen (återhämtning), även på galenskap', () => {
+    for (const grade of DIFFICULTIES) {
+      const g = GRADES[grade];
+      const tray = new Tray(grade);
+      tray.load({ blandade: 10, julmust: 1 }, seeded(6));
+      for (let i = 0; i < 60 * 5; i++) tray.step(1 / 60, 0, 0, 0, 0);
+      const before = Math.hypot(tray.tiltX, tray.tiltZ);
+      for (let i = 0; i < 60 * 4; i++) {
+        const stick = (v: number, d: number) => Math.max(-1, Math.min(1, -(d + 0.5 * v) / g.maxTilt));
+        tray.step(1 / 60, 0, 0, stick(tray.tiltX, tray.driftX), stick(tray.tiltZ, tray.driftZ));
       }
-      expect(lost / 5, grade).toBeGreaterThan(3);
+      const after = Math.hypot(tray.tiltX, tray.tiltZ);
+      expect(after, grade).toBeLessThan(0.06);
+      expect(after, grade).toBeLessThan(before);
+    }
+  });
+
+  it('lutningen är hårt begränsad till 45 grader i alla riktningar', () => {
+    for (const grade of DIFFICULTIES) {
+      const tray = new Tray(grade);
+      tray.load({ blandade: 10, julmust: 1 }, seeded(2));
+      for (let i = 0; i < 600; i++) {
+        const a = (i / 40) * Math.PI;
+        tray.kick(Math.cos(a), Math.sin(a), 3);
+        tray.step(1 / 60, Math.cos(a) * 60, Math.sin(a) * 60, Math.cos(a + 2), Math.sin(a + 2), { sprint: 1, swayX: 0.5, swayZ: -0.5 });
+        expect(Math.hypot(tray.tiltX, tray.tiltZ) * TILT_VIEW_GAIN).toBeLessThanOrEqual(MAX_TILT_ANGLE + 1e-9);
+      }
     }
   });
 

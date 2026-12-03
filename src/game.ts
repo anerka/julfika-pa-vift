@@ -325,6 +325,7 @@ export class Game {
         if (a === 'pause') this.openPause();
         else if (a === 'confirm') this.round.interact();
         else if (a === 'kick') this.round.interactKick();
+        else if (a === 'dynamite') this.round.interactDynamite();
       }
       if (this.state === 'playing') this.round.update(dt);
     } else {
