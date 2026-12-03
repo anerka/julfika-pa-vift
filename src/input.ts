@@ -1,4 +1,7 @@
-export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'prev' | 'next';
+import { bindings, RESERVED_KEYS, RESERVED_PAD, type Bindings } from './controls';
+
+export type NavAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | 'prev' | 'next' | 'kick';
+export type Capture = { kind: 'key'; code: string } | { kind: 'pad'; button: number } | { kind: 'cancel' } | { kind: 'reserved' };
 export type Device = 'keyboard' | 'gamepad';
 
 const DEADZONE = 0.22;
@@ -20,6 +23,9 @@ export class Input {
   move = { x: 0, y: 0 };
   /** Tippa bricka/överkropp (svår nivå): x = höger, y = framåt. */
   tilt = { x: 0, y: 0 };
+  /** Spring hålls nere (Shift / tryck på vänster spak, kan ställas om). */
+  sprint = false;
+  bindings: Bindings = bindings;
   onDeviceChange: ((d: Device) => void) | null = null;
   onPadFound: ((name: string) => void) | null = null;
   onPadLost: (() => void) | null = null;
@@ -29,6 +35,29 @@ export class Input {
   private padButtons: boolean[] = [];
   private navHeld: Partial<Record<NavAction, { t: number; started: boolean }>> = {};
   private padIndex = -1;
+  private capturing: ((c: Capture) => void) | null = null;
+
+  /** Fångar nästa tangent eller knapp (för omkoppling av kontroller). */
+  captureNext(cb: ((c: Capture) => void) | null): void {
+    this.capturing = cb;
+    this.clearNav();
+  }
+
+  get isCapturing(): boolean {
+    return this.capturing !== null;
+  }
+
+  private finishCapture(c: Capture): void {
+    const cb = this.capturing;
+    this.capturing = null;
+    this.clearNav();
+    cb?.(c);
+  }
+
+  private keyDown(binding: string): boolean {
+    if (binding === 'Shift') return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    return this.keys.has(binding);
+  }
 
   constructor() {
     window.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -66,7 +95,17 @@ export class Input {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const code = e.code;
     const typing = this.typing();
+    if (this.capturing) {
+      if (down) {
+        e.preventDefault();
+        if (code === 'Escape') this.finishCapture({ kind: 'cancel' });
+        else if (RESERVED_KEYS.has(code)) this.finishCapture({ kind: 'reserved' });
+        else this.finishCapture({ kind: 'key', code: code === 'ShiftLeft' || code === 'ShiftRight' ? 'Shift' : code });
+      }
+      return;
+    }
     if (down) {
+      if (!typing && !e.repeat && code === this.bindings.kickKey) this.push('kick');
       if (code === 'ArrowUp') this.push('up');
       else if (code === 'ArrowDown') this.push('down');
       else if (!typing) {
@@ -147,8 +186,10 @@ export class Input {
     if (pad) {
       const b = (i: number) => !!pad.buttons[i] && pad.buttons[i].pressed;
       const ax = pad.axes;
-      const left = radial(ax[0] ?? 0, -(ax[1] ?? 0));
-      padTilt = radial(ax[2] ?? 0, -(ax[3] ?? 0));
+      const stickL = radial(ax[0] ?? 0, -(ax[1] ?? 0));
+      const stickR = radial(ax[2] ?? 0, -(ax[3] ?? 0));
+      const left = this.bindings.swapSticks ? stickR : stickL;
+      padTilt = this.bindings.swapSticks ? stickL : stickR;
       const dpad = { x: (b(15) ? 1 : 0) - (b(14) ? 1 : 0), y: (b(12) ? 1 : 0) - (b(13) ? 1 : 0) };
       padMove = Math.hypot(dpad.x, dpad.y) > 0 ? dpad : left;
 
@@ -156,9 +197,19 @@ export class Input {
       const anyNew = now.some((p, i) => p && !this.padButtons[i]);
       const stickActive = Math.hypot(left.x, left.y) > 0.5 || Math.hypot(padTilt.x, padTilt.y) > 0.5;
       if (anyNew || stickActive) this.setDevice('gamepad');
+      if (this.capturing) {
+        const hit = now.findIndex((p, i) => p && !this.padButtons[i]);
+        this.padButtons = now;
+        if (hit >= 0) this.finishCapture(RESERVED_PAD.has(hit) ? (hit === 1 || hit === 9 ? { kind: 'cancel' } : { kind: 'reserved' }) : { kind: 'pad', button: hit });
+        this.move = { x: 0, y: 0 };
+        this.tilt = { x: 0, y: 0 };
+        this.sprint = false;
+        return;
+      }
       const edge = (i: number, a: NavAction) => {
         if (now[i] && !this.padButtons[i]) this.push(a);
       };
+      edge(this.bindings.kickPad, 'kick');
       edge(0, 'confirm');
       edge(1, 'back');
       edge(9, 'pause');
@@ -179,6 +230,8 @@ export class Input {
     const mv = useKeyboard ? { x: mx, y: my } : padMove;
     this.move = Math.hypot(padMove.x, padMove.y) > Math.hypot(mv.x, mv.y) ? padMove : mv;
     this.tilt = Math.hypot(padTilt.x, padTilt.y) > Math.hypot(tx, ty) ? padTilt : { x: tx, y: ty };
+    const padSprint = !!pad && !!pad.buttons[this.bindings.sprintPad]?.pressed;
+    this.sprint = (!typing && this.keyDown(this.bindings.sprintKey)) || padSprint;
   }
 
   private repeat(a: NavAction, held: boolean, dt: number): void {

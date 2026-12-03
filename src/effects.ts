@@ -84,7 +84,7 @@ export class Effects {
         color,
       });
     }
-    this.audio.splash(Math.min(1.5, 0.4 + amount * 2));
+    this.audio.spill(Math.min(1.5, 0.4 + amount * 2));
   }
 
   dropItem(kind: ItemKind, origin: { x: number; y: number; z: number }, vx: number, vz: number): void {
@@ -219,7 +219,7 @@ export class Effects {
           f.vy = Math.abs(f.vy) * 0.5;
           f.vx *= 0.7;
           f.vz *= 0.7;
-          if (f.bounces <= 3) this.audio.tick();
+          if (f.bounces === 1) this.audio.clatter();
           if (f.vy < 0.3) f.bounces = 3;
         }
       }

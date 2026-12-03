@@ -56,7 +56,7 @@ const btnRow = (label: string, cls = '', onActivate?: () => void): Row => {
   return { el, kind: 'button', onActivate };
 };
 
-export function titleScreen(cb: { onPlay(): void; onHow(): void; onMute(): boolean; muted: boolean; best: number }): Screen {
+export function titleScreen(cb: { onPlay(): void; onHow(): void; onControls(): void; onMute(): boolean; muted: boolean; best: number }): Screen {
   const root = html(`
     <div class="panel title-panel">
       <div class="logo"><span class="logo-top">Julfika</span><span class="logo-bottom">på vift</span></div>
@@ -69,13 +69,14 @@ export function titleScreen(cb: { onPlay(): void; onHow(): void; onMute(): boole
   const menu = root.querySelector('.menu')!;
   const play = btnRow('Spela', 'primary', cb.onPlay);
   const how = btnRow('Så spelar du', '', cb.onHow);
+  const controls = btnRow('Kontroller', '', cb.onControls);
   const mute = btnRow(cb.muted ? 'Ljud: av' : 'Ljud: på', '', () => {
     const m = cb.onMute();
     mute.el.textContent = m ? 'Ljud: av' : 'Ljud: på';
   });
-  [play, how, mute].forEach((r) => menu.appendChild(r.el));
+  [play, how, controls, mute].forEach((r) => menu.appendChild(r.el));
   (root.querySelector('.best') as HTMLElement).textContent = cb.best > 0 ? `Ditt bästa resultat: ${cb.best} poäng` : '';
-  return new Screen(root, [play, how, mute]);
+  return new Screen(root, [play, how, controls, mute]);
 }
 
 export function howToScreen(onBack: () => void): Screen {
@@ -91,15 +92,18 @@ export function howToScreen(onBack: () => void): Screen {
             <li>Balansera brickan genom korridoren och leverera till rätt skrivbord.</li>
             <li>Full poäng ger du genom rätt antal och <b>fulla</b> julmustglas.</li>
           </ol>
-          <p>Balansmätaren: <b>linjen</b> visar brickans lutning, <b>pricken</b> visar åt vilket håll lasten glider. Håll pricken innanför den röda kantmarkeringen.</p>
+          <p>Balansmätaren: <b>linjen</b> visar brickans lutning, <b>pricken</b> visar åt vilket håll lasten glider. Brickan <b>driver hela tiden åt ett håll</b> och gungar när du går – parera hela vägen, annars glider allt av.</p>
+          <p><b>Kåda</b> (kontorshunden): ${g('confirm')} tar upp honom (utan bricka). Bär honom till fönstret vid granen: ${g('confirm')} <b>kastar ut</b> honom, ${g('kick')} <b>sparkar ut</b> honom. <b>Grinchen</b> dyker upp ibland – spring ifrån honom med ${g('sprint')}!</p>
         </div>
         <div>
           <h3>Tangentbord</h3>
           <p>Gå: <kbd class="key">←</kbd><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="key">→</kbd></p>
           <p>Parera brickan: <kbd class="key">W</kbd><kbd class="key">A</kbd><kbd class="key">S</kbd><kbd class="key">D</kbd></p>
+          <p>Spring: <kbd class="key">Shift</kbd> &nbsp; Sparka ut Kåda: <kbd class="key">F</kbd></p>
           <p>Använd/bekräfta: <kbd class="key">E</kbd> &nbsp; Paus/tillbaka: <kbd class="key">Esc</kbd></p>
           <h3>Xbox-kontroll</h3>
-          <p>Gå: vänster spak &nbsp; Parera brickan: höger spak</p>
+          <p>Gå: vänster spak &nbsp; Parera brickan: höger spak &nbsp; Spring: tryck <b>vänster spak</b> (L3)</p>
+          <p>Sparka ut Kåda: <span class="pad x">X</span> &nbsp; <small>(alla knappar kan ändras under Kontroller)</small></p>
           <p>Använd/bekräfta: <span class="pad a">A</span> &nbsp; Tillbaka: <span class="pad b">B</span> &nbsp; Paus: <span class="pad menu">☰</span></p>
           <p>Menyer: styrkors eller vänster spak. ±10 nötter: <span class="pad bumper">LB</span><span class="pad bumper">RB</span></p>
         </div>
@@ -221,7 +225,7 @@ export function setupScreen(
   return s;
 }
 
-export function pauseScreen(cb: { onResume(): void; onRestart(): void; onMenu(): void; onMute(): boolean; muted: boolean; title?: string; note?: string }): Screen {
+export function pauseScreen(cb: { onResume(): void; onRestart(): void; onControls(): void; onMenu(): void; onMute(): boolean; muted: boolean; title?: string; note?: string }): Screen {
   const root = html(`
     <div class="panel small-panel">
       <h2>${cb.title ?? 'Paus'}</h2>
@@ -231,9 +235,10 @@ export function pauseScreen(cb: { onResume(): void; onRestart(): void; onMenu():
   const rows = [
     btnRow('Fortsätt', 'primary', cb.onResume),
     btnRow('Starta om rundan', '', cb.onRestart),
+    btnRow('Kontroller', '', cb.onControls),
     btnRow(cb.muted ? 'Ljud: av' : 'Ljud: på', '', () => {
       const m = cb.onMute();
-      rows[2].el.textContent = m ? 'Ljud: av' : 'Ljud: på';
+      rows[3].el.textContent = m ? 'Ljud: av' : 'Ljud: på';
     }),
     btnRow('Huvudmeny', '', cb.onMenu),
   ];

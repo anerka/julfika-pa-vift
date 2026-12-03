@@ -38,6 +38,14 @@ const PHYS: Record<ItemKind, Phys> = {
   mandlar: { muS: 0.17, muK: 0.09, escape: 0.75, edge: 0.42, restitution: 0.45 },
 };
 
+export interface StepExtras {
+  /** 0..1: springer, ökar drift och lutning. */
+  sprint?: number;
+  /** Extra svaj från stegen (rad, världskoordinater). */
+  swayX?: number;
+  swayZ?: number;
+}
+
 const G = 9.8;
 export const TRAY_RADIUS = 0.36;
 const SLOSH_OMEGA = 9;
@@ -68,6 +76,16 @@ export class Tray {
   slopeZ = 0;
   private accX = 0;
   private accZ = 0;
+  /** Ständig sidodrift (rad) som man måste parera hela tiden. */
+  driftX = 0;
+  driftZ = 0;
+  /** Hur mycket driften har trappats upp (1 = normalt, ökar när man inte pareras). */
+  instab = 1;
+  private driftAng = 0;
+  private driftGoal = 0;
+  private driftTimer = 0;
+  private age = 0;
+  private rng: () => number = Math.random;
   private nextId = 1;
   spilledJuice = 0;
   lostItems = 0;
@@ -82,10 +100,17 @@ export class Tray {
     this.items = [];
     this.tiltX = this.tiltZ = 0;
     this.slopeX = this.slopeZ = this.accX = this.accZ = 0;
+    this.driftX = this.driftZ = 0;
+    this.instab = 1;
+    this.age = 0;
+    this.driftTimer = 0;
   }
 
   load(lo: Loadout, rand: () => number = Math.random): void {
     this.clear();
+    this.rng = rand;
+    this.driftAng = rand() * Math.PI * 2;
+    this.driftGoal = this.driftAng;
     const order: ItemKind[] = ['julmust', 'julgrot', 'pepparkaka', 'blandade', 'mandlar'];
     for (const kind of order) {
       const n = lo[kind] ?? 0;
@@ -186,15 +211,35 @@ export class Tray {
     return Math.min(1, min / 0.8);
   }
 
-  step(dt: number, ax: number, az: number, tinX: number, tinZ: number): TrayEvent[] {
+  step(dt: number, ax: number, az: number, tinX: number, tinZ: number, ext: StepExtras = {}): TrayEvent[] {
     const events: TrayEvent[] = [];
     const sub = dt > 0.02 ? Math.ceil(dt / 0.016) : 1;
     const h = dt / sub;
-    for (let s = 0; s < sub; s++) this.substep(h, ax, az, tinX, tinZ, events);
+    for (let s = 0; s < sub; s++) this.substep(h, ax, az, tinX, tinZ, ext, events);
     return events;
   }
 
-  private substep(dt: number, ax: number, az: number, tinX: number, tinZ: number, events: TrayEvent[]): void {
+  private updateDrift(dt: number, g: (typeof GRADES)[Difficulty], sprint: number): void {
+    this.age += dt;
+    const ramp = Math.max(0, Math.min(1, (this.age - 0.5) / 1.2));
+    this.driftTimer -= dt;
+    if (this.driftTimer <= 0) {
+      this.driftTimer = 1.3 + this.rng() * 2.4;
+      this.driftGoal = this.driftAng + (this.rng() - 0.5) * 2.6 + (this.rng() < 0.18 ? Math.PI : 0);
+    }
+    let da = this.driftGoal - this.driftAng;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    this.driftAng += da * (1 - Math.exp(-dt * 1.1));
+    const sm = Math.hypot(this.slopeX, this.slopeZ);
+    if (sm > 0.2) this.instab = Math.min(3.1, this.instab + dt * 0.95);
+    else this.instab = Math.max(1, this.instab - dt * 1.0);
+    const amp = g.drift * ramp * this.instab * (1 + 0.35 * sprint);
+    const k = 1 - Math.exp(-dt * 2.5);
+    this.driftX += (Math.cos(this.driftAng) * amp - this.driftX) * k;
+    this.driftZ += (Math.sin(this.driftAng) * amp - this.driftZ) * k;
+  }
+
+  private substep(dt: number, ax: number, az: number, tinX: number, tinZ: number, ext: StepExtras, events: TrayEvent[]): void {
     const k = 1 - Math.exp(-dt * 22);
     this.accX += (ax - this.accX) * k;
     this.accZ += (az - this.accZ) * k;
@@ -204,8 +249,9 @@ export class Tray {
     const wobX = g.wobble * (Math.sin(this.clock * 1.7) + 0.6 * Math.sin(this.clock * 3.1 + 1.3));
     const wobZ = g.wobble * (Math.sin(this.clock * 1.3 + 2.1) + 0.6 * Math.sin(this.clock * 2.6));
     const kk = 1 - Math.exp(-dt * g.response);
-    const targetX = (-g.lean * this.accX) / G + tinX * g.maxTilt + wobX;
-    const targetZ = (-g.lean * this.accZ) / G + tinZ * g.maxTilt + wobZ;
+    this.updateDrift(dt, g, ext.sprint ?? 0);
+    const targetX = (-g.lean * this.accX) / G + tinX * g.maxTilt + wobX + this.driftX + (ext.swayX ?? 0);
+    const targetZ = (-g.lean * this.accZ) / G + tinZ * g.maxTilt + wobZ + this.driftZ + (ext.swayZ ?? 0);
     this.tiltX += (targetX - this.tiltX) * kk;
     this.tiltZ += (targetZ - this.tiltZ) * kk;
     let sx = this.tiltX + (-this.accX / G) * g.inertial;
@@ -318,6 +364,24 @@ export class Tray {
         events.push({ type: 'juice', x: it.x, z: it.z, dx: it.sx / m, dz: it.sz / m, amount });
       }
     }
+  }
+
+  /** Rycker n slumpade saker från brickan (Grinchen). Sakerna flyger mot (tx, tz) relativt brickans mitt. */
+  grab(n: number, tx: number, tz: number): TrayEvent[] {
+    const out: TrayEvent[] = [];
+    const len = Math.hypot(tx, tz) || 1;
+    for (let i = 0; i < n && this.items.length > 0; i++) {
+      const idx = Math.floor(this.rng() * this.items.length);
+      const [it] = this.items.splice(idx, 1);
+      this.lostItems++;
+      if (it.kind === 'julmust') {
+        this.spilledJuice += it.fill;
+        out.push({ type: 'juice', x: it.x, z: it.z, dx: tx / len, dz: tz / len, amount: it.fill });
+        it.fill = 0;
+      }
+      out.push({ type: 'drop', item: it, x: it.x, z: it.z, vx: (tx / len) * (1.6 + Math.random()), vz: (tz / len) * (1.6 + Math.random()) });
+    }
+    return out;
   }
 
   /** Slår bort allt från brickan (besökaren). */

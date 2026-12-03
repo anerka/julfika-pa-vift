@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GameAudio } from './audio';
 import { CameraRig } from './camera';
+import { ColleagueChatter } from './colleagues';
 import { CHARACTERS, DESKS, GRADES, PLAYER_START, ROUND_SECONDS, type Difficulty } from './config';
 import type { Effects } from './effects';
 import { EventManager, type EventCtx } from './events';
@@ -55,6 +56,12 @@ export class Round {
   greeted = new Set<number>();
   active = false;
 
+  stamina = 1;
+  private sprintLock = false;
+  private sprintRest = 0;
+  private sprintAmt = 0;
+  private stunT = 0;
+  private chatter = new ColleagueChatter();
   private ctx!: EventCtx;
   private chatterCd = 0;
   private bumpCd = 0;
@@ -101,6 +108,12 @@ export class Round {
     this.lastPrompt = '';
     this.lastCarrying = false;
     this.time = 0;
+    this.stamina = 1;
+    this.sprintLock = false;
+    this.sprintRest = 0;
+    this.sprintAmt = 0;
+    this.stunT = 0;
+    this.chatter.reset();
     this.active = true;
 
     d.effects.reset();
@@ -149,6 +162,9 @@ export class Round {
       get carrying() {
         return self.carrying;
       },
+      get walkSpeed() {
+        return GRADES[self.mode].speed;
+      },
       names: this.names,
       get visitedKitchen() {
         return self.visitedKitchen;
@@ -167,6 +183,22 @@ export class Round {
         self.player.vel.x += dx * dist * k * 7;
         self.player.vel.z += dz * dist * k * 7;
         d.world.collide(self.player.pos, self.player.radius);
+      },
+      softShove: (dx, dz, dist) => {
+        self.player.pos.x += dx * dist;
+        self.player.pos.z += dz * dist;
+        self.player.vel.x += dx * 0.35;
+        self.player.vel.z += dz * 0.35;
+        d.world.collide(self.player.pos, self.player.radius);
+      },
+      grabFromTray: (n, fx, fz) => {
+        const a = self.player.trayAnchor();
+        const before = self.tray.items.length;
+        self.handleTrayEvents(self.tray.grab(n, fx - a.x, fz - a.z));
+        return before - self.tray.items.length;
+      },
+      stun: (seconds) => {
+        self.stunT = Math.max(self.stunT, seconds);
       },
       slapTray: () => self.slapTray(),
       addBonus: (points, label) => {
@@ -214,6 +246,7 @@ export class Round {
     this.carried = order;
     this.returnToKitchen = false;
     this.player.rig.holdTray(true);
+    this.events.onOrderLoaded(this.ctx);
     this.d.audio.pick();
     this.d.hud.toast(`Brickan är packad till ${this.names[order.deskIndex]} – lugn och fin nu!`, 'good', 3000);
   }
@@ -256,10 +289,23 @@ export class Round {
     this.d.hud.toast('Brickan flög iväg! Beställningen ligger kvar på köksdatorn – packa om.', 'bad', 4000);
   }
 
+  private get blocked(): boolean {
+    return this.events.freezePlayer || this.stunT > 0 || this.player.ghost;
+  }
+
   interact(): void {
-    if (this.events.freezePlayer || this.events.dog.flinging || this.player.ghost) return;
+    if (this.blocked) return;
     const ctx = this.ctx;
-    if (this.events.dog.tryPet(ctx)) return;
+    const dog = this.events.dog;
+    if (dog.carried) {
+      if (dog.nearWindow(ctx)) dog.tossOut(ctx, 'throw');
+      else dog.putDown(ctx);
+      return;
+    }
+    if (dog.canPickUp(ctx)) {
+      dog.pickUp(ctx);
+      return;
+    }
     const p = this.player.pos;
     if (dist(p, this.d.world.kitchenSpot) < INTERACT_RADIUS + 0.3) {
       this.visitedKitchen = true;
@@ -275,6 +321,15 @@ export class Round {
         }
       }
     }
+  }
+
+  /** Sparkknappen: sparkar ut Kåda när man bär honom vid fönstret. */
+  interactKick(): void {
+    if (this.blocked) return;
+    const dog = this.events.dog;
+    if (!dog.carried) return;
+    if (dog.nearWindow(this.ctx)) dog.tossOut(this.ctx, 'kick');
+    else this.d.hud.toast('Gå fram till fönstret för att sparka ut Kåda.', 'info', 1800);
   }
 
   private deliver(deskIndex: number): void {
@@ -365,9 +420,13 @@ export class Round {
     const o = this.orders.update(this.elapsed);
     if (o) this.announceOrder(o);
 
+    this.stunT = Math.max(0, this.stunT - dt);
     const { wish, len } = this.wishVector();
-    const frozen = this.events.freezePlayer || this.events.dog.flinging;
-    const res = this.player.update(dt, wish, this.player.speedFor(this.mode) * len, this.player.tauFor(this.mode), d.world, frozen);
+    const frozen = this.events.freezePlayer || this.stunT > 0;
+    const sprinting = this.updateSprint(dt, len, frozen);
+    const grade = GRADES[this.mode];
+    const speed = this.player.speedFor(this.mode) * (sprinting ? grade.sprintBoost : 1) * len;
+    const res = this.player.update(dt, wish, speed, this.player.tauFor(this.mode) * (sprinting ? 0.85 : 1), d.world, frozen);
 
     if (res.hit && res.hitSpeed > 0.5 && this.bumpCd <= 0) {
       this.bumpCd = 0.45;
@@ -396,22 +455,64 @@ export class Round {
         tinZ /= m;
       }
     }
-    this.handleTrayEvents(this.tray.step(dt, res.ax, res.az, tinX, tinZ));
+    this.handleTrayEvents(this.tray.step(dt, res.ax, res.az, tinX, tinZ, this.walkSway(len)));
 
     this.events.update(dt, this.ctx);
 
     d.effects.update(dt);
     d.world.update(dt);
+    this.chatter.update(dt, this.player.pos, {
+      people: d.world.deskPeople,
+      names: this.names,
+      audio: d.audio,
+      hud: d.hud,
+      deskSpots: d.world.deskSpots,
+      wantedDesk: this.carried ? this.carried.deskIndex : null,
+      busy: this.events.freezePlayer,
+    });
     d.cam.follow(dt, this.player.pos, this.player.heading, wish, len, d.world, this.events.lockCamera);
     this.syncVisuals();
     this.updateHud();
   }
 
+  /** Spring: kostar uthållighet, ger högre fart men gör brickan vildare. Returnerar om man springer nu. */
+  private updateSprint(dt: number, moveLen: number, frozen: boolean): boolean {
+    const want = this.d.input.sprint && moveLen > 0.3 && !frozen && !this.sprintLock && this.stamina > 0;
+    if (want) {
+      this.stamina = Math.max(0, this.stamina - dt / 5.5);
+      this.sprintRest = 0.7;
+      if (this.stamina <= 0) {
+        this.sprintLock = true;
+        this.d.hud.toast('Du är andfådd – dra efter andan!', 'info', 1400);
+      }
+    } else {
+      this.sprintRest = Math.max(0, this.sprintRest - dt);
+      if (this.sprintRest <= 0) this.stamina = Math.min(1, this.stamina + dt / 8);
+      if (this.sprintLock && this.stamina > 0.3) this.sprintLock = false;
+    }
+    this.sprintAmt += ((want ? 1 : 0) - this.sprintAmt) * Math.min(1, dt * 6);
+    this.d.hud.setStamina(this.stamina, want, this.sprintLock);
+    return want;
+  }
+
+  /** Stegen gungar brickan i takt med gången; mer vid snabb gång och spring. */
+  private walkSway(moveLen: number): { sprint: number; swayX: number; swayZ: number } {
+    const sp = Math.hypot(this.player.vel.x, this.player.vel.z);
+    const frac = Math.min(1.4, sp / Math.max(0.5, GRADES[this.mode].speed));
+    const amp = 0.03 * frac * (1 + this.sprintAmt * 0.9) * (moveLen > 0.05 || sp > 0.4 ? 1 : 0);
+    const h = this.player.heading;
+    const ph = this.player.stepPhase;
+    const side = Math.sin(ph) * amp;
+    const fore = Math.cos(ph * 2) * amp * 0.7;
+    return { sprint: this.sprintAmt, swayX: Math.cos(h) * side + Math.sin(h) * fore, swayZ: -Math.sin(h) * side + Math.cos(h) * fore };
+  }
+
   private syncVisuals(): void {
     const carrying = this.carrying;
-    if (carrying !== this.lastCarrying) {
-      this.lastCarrying = carrying;
-      this.player.rig.holdTray(carrying);
+    const holding = carrying || this.events.dog.carried;
+    if (holding !== this.lastCarrying) {
+      this.lastCarrying = holding;
+      this.player.rig.holdTray(holding);
     }
     const a = this.player.trayAnchor();
     this.d.trayView.pivot.visible = carrying && !this.player.ghost;
@@ -422,11 +523,16 @@ export class Round {
   }
 
   private promptFor(): string | null {
-    if (this.events.freezePlayer || this.events.dog.flinging || this.player.ghost) return null;
+    if (this.blocked) return null;
     const p = this.player.pos;
     const dog = this.events.dog;
-    if (!this.carrying && dog.visible && dist(p, dog.pos) < 1.9 && dog.slapCooldown <= 0) {
-      return `${g('confirm')} Klappa Kåda`;
+    if (dog.carried) {
+      return dog.nearWindow(this.ctx)
+        ? `${g('confirm')} Kasta ut Kåda &nbsp;·&nbsp; ${g('kick')} Sparka ut Kåda`
+        : `${g('confirm')} Släpp Kåda &nbsp;·&nbsp; <small>bär honom till fönstret vid granen</small>`;
+    }
+    if (dog.canPickUp(this.ctx)) {
+      return `${g('confirm')} Ta upp Kåda`;
     }
     if (dist(p, this.d.world.kitchenSpot) < INTERACT_RADIUS + 0.3) {
       return `${g('confirm')} ${this.carried ? 'Packa om vid köksdatorn' : 'Öppna köksdatorn'}`;
@@ -459,7 +565,8 @@ export class Round {
       { x: this.player.pos.x, z: this.player.pos.z, heading: this.player.heading },
       this.names,
       tgt.pt,
-      dog.visible ? dog.pos : null,
+      dog.visible && !dog.away ? dog.pos : null,
+      this.events.grinch && this.events.grinch.active ? this.events.grinch.pos : null,
       this.time,
     );
   }

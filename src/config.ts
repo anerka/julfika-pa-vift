@@ -192,36 +192,44 @@ export interface GradeDef {
   impulse: number;
   /** Jämn vinglighet som man måste parera hela tiden. */
   wobble: number;
+  /** Ständig drift åt ett håll (rad) som måste pareras hela tiden. */
+  drift: number;
+  /** Fartmultiplikator vid spring. */
+  sprintBoost: number;
 }
 
 export const GRADES: Record<Difficulty, GradeDef> = {
   latt: {
     id: 'latt',
     label: 'Lätt',
-    text: 'Lugnt tempo. Kroppen lutar brickan lite när du startar, bromsar och svänger – parera med WASD/höger spak.',
+    text: 'Lugnt tempo. Brickan vill hela tiden luta åt sidan – parera med WASD/höger spak, annars glider allt av.',
     speed: 2.0,
     tau: 0.5,
-    lean: 0.6,
+    lean: 0.7,
     inertial: 0.28,
     response: 7,
     maxTilt: 0.55,
     edge: 1.15,
     impulse: 1.0,
     wobble: 0,
+    drift: 0.22,
+    sprintBoost: 1.45,
   },
   medel: {
     id: 'medel',
     label: 'Medel',
-    text: 'Långsammare säkert tempo och tydligare lutning i svängar. Hinder och Kåda knuffar hårdare.',
+    text: 'Brickan driver åt sidan hela tiden och lutar i svängar. Du måste parera kontinuerligt. Hinder knuffar hårdare.',
     speed: 1.85,
     tau: 0.52,
-    lean: 0.85,
+    lean: 0.95,
     inertial: 0.4,
     response: 8,
     maxTilt: 0.5,
     edge: 1.0,
     impulse: 1.35,
     wobble: 0,
+    drift: 0.27,
+    sprintBoost: 1.5,
   },
   svar: {
     id: 'svar',
@@ -229,13 +237,15 @@ export const GRADES: Record<Difficulty, GradeDef> = {
     text: 'Kroppen svajar kraftigt framåt, bakåt och i varje sväng. Du måste hela tiden jobba emot med överkroppen.',
     speed: 1.7,
     tau: 0.5,
-    lean: 1.1,
+    lean: 1.2,
     inertial: 0.5,
     response: 9,
     maxTilt: 0.6,
     edge: 1.0,
     impulse: 1.8,
     wobble: 0.03,
+    drift: 0.32,
+    sprintBoost: 1.5,
   },
   galenskap: {
     id: 'galenskap',
@@ -243,13 +253,15 @@ export const GRADES: Record<Difficulty, GradeDef> = {
     text: 'Julstress! Brickan vill hela tiden åt alla håll, hindren slår som tomtens släde och kontoret är fullt av överraskningar.',
     speed: 1.55,
     tau: 0.46,
-    lean: 1.35,
+    lean: 1.45,
     inertial: 0.58,
     response: 10,
     maxTilt: 0.65,
     edge: 0.9,
     impulse: 2.4,
     wobble: 0.06,
+    drift: 0.38,
+    sprintBoost: 1.55,
   },
 };
 

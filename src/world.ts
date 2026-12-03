@@ -361,15 +361,16 @@ export class World {
       const along = (a: number, b: number): [number, number] => (v ? [a, b] : [b, a]);
       const [lw, ld] = along(wallThick, DOOR_WIDTH);
       this.box(lw, lintelH, ld, 0xefe6d8, c.x, 2.15 + lintelH / 2, c.z, { cast: true });
+      // Alla karmdelar har egna plan (inget koplanärt med väggen eller varandra) så att inget z-fightar.
       for (const side of [-1, 1]) {
-        const off = (DOOR_WIDTH / 2 + 0.04) * side;
+        const off = (DOOR_WIDTH / 2 - 0.03) * side;
         const [pw, pd] = along(wallThick + 0.04, 0.08);
         this.box(pw, 2.15, pd, 0x6d4c41, c.x + (v ? 0 : off), 1.075, c.z + (v ? off : 0), { cast: false });
       }
-      const [tw, td] = along(wallThick + 0.04, DOOR_WIDTH + 0.16);
-      this.box(tw, 0.08, td, 0x6d4c41, c.x, 2.19, c.z, { cast: false });
-      const ribbon = this.box(tw + 0.01, 0.05, td, 0xc62828, c.x, 2.28, c.z, { cast: false });
-      void ribbon;
+      const [tw, td] = along(wallThick + 0.056, DOOR_WIDTH + 0.16);
+      this.box(tw, 0.08, td, 0x6d4c41, c.x, 2.15, c.z, { cast: false });
+      const [rw, rd] = along(wallThick + 0.09, DOOR_WIDTH + 0.16);
+      this.box(rw, 0.05, rd, 0xc62828, c.x, 2.28, c.z, { cast: false });
       for (const face of [-1, 1]) {
         const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 14), this.m(0x1b6b2f, 1));
         const half = wallThick / 2 + 0.03;

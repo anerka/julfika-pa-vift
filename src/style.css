@@ -983,3 +983,67 @@ kbd.key {
 .pad-chip.show {
   transform: translate(-50%, 0);
 }
+
+.stamina {
+  position: absolute;
+  top: 130px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: rgba(13, 21, 48, 0.78);
+  border: 2px solid var(--cream);
+  transition: opacity 0.3s;
+}
+.stamina.full {
+  opacity: 0.55;
+}
+.stamina .st-bar {
+  width: 110px;
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.stamina .st-bar i {
+  display: block;
+  height: 100%;
+  background: #76ff7a;
+}
+.stamina.active .st-bar i {
+  background: #ffd54f;
+}
+.stamina.tired .st-bar i {
+  background: #ff5252;
+}
+.stamina .st-key {
+  text-transform: none;
+}
+.chase {
+  position: absolute;
+  top: 215px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 22px;
+  border-radius: 14px;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+  background: rgba(46, 125, 50, 0.92);
+  border: 3px solid #c62828;
+  display: none;
+}
+.chase.show {
+  display: block;
+  animation: chasepulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes chasepulse {
+  to {
+    transform: translateX(-50%) scale(1.06);
+  }
+}

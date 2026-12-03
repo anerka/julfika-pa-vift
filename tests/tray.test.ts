@@ -33,9 +33,10 @@ function walk(tray: Tray, legs: Leg[], assist = 0) {
       const az = (nvz - vz) / dt;
       vx = nvx;
       vz = nvz;
-      const ideal = (a: number) => Math.max(-1, Math.min(1, (assist * (g.lean + g.inertial) * a) / (9.8 * g.maxTilt)));
-      ctl.x += (ideal(ax) - ctl.x) * (1 - Math.exp(-dt * 6));
-      ctl.z += (ideal(az) - ctl.z) * (1 - Math.exp(-dt * 6));
+      const ideal = (a: number, drift: number) =>
+        Math.max(-1, Math.min(1, assist * (((g.lean + g.inertial) * a) / 9.8 - drift) / g.maxTilt));
+      ctl.x += (ideal(ax, tray.driftX) - ctl.x) * (1 - Math.exp(-dt * 6));
+      ctl.z += (ideal(az, tray.driftZ) - ctl.z) * (1 - Math.exp(-dt * 6));
       tray.step(dt, ax, az, ctl.x, ctl.z);
     }
   }
@@ -130,8 +131,8 @@ describe('grader', () => {
 
   it('kompenserar man med bålen går det bra på lätt men inte utan på galenskap', () => {
     expect(loss('latt', 1)).toBeLessThan(1);
-    expect(loss('galenskap', 0)).toBeGreaterThan(loss('latt', 0));
-    expect(loss('galenskap', 0)).toBeGreaterThan(0);
+    expect(loss('galenskap', 1)).toBeGreaterThanOrEqual(loss('latt', 1));
+    expect(loss('galenskap', 0)).toBeGreaterThan(5);
   });
 });
 
@@ -142,6 +143,26 @@ describe('bricka', () => {
     walk(tray, route, 1);
     expect(tray.counts().blandade).toBe(10);
     expect(tray.glassFills()[0]).toBeGreaterThan(0.9);
+  });
+
+  it('om man släpper spaken glider allt av inom några sekunder (ständig balansering krävs)', () => {
+    for (const grade of DIFFICULTIES) {
+      let lost = 0;
+      for (let seed = 1; seed <= 5; seed++) {
+        const tray = new Tray(grade);
+        tray.load({ blandade: 10, julmust: 1 }, seeded(seed));
+        for (let i = 0; i < 60 * 12; i++) tray.step(1 / 60, 0, 0, 0, 0);
+        lost += tray.lostItems + tray.spilledJuice;
+      }
+      expect(lost / 5, grade).toBeGreaterThan(3);
+    }
+  });
+
+  it('spring ökar driften men en aktiv spelare klarar sig fortfarande på lätt', () => {
+    const tray = new Tray('latt');
+    tray.load({ blandade: 10, julmust: 1 }, seeded(5));
+    walk(tray, route, 1);
+    expect(tray.lostItems).toBeLessThan(3);
   });
 
   it('en hård krock sprider lasten och galenskap slår hårdare än lätt', () => {

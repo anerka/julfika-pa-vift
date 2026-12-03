@@ -8,6 +8,7 @@ import { TrayView } from './trayView';
 import { refreshGlyphs } from './ui/glyphs';
 import { Hud } from './ui/hud';
 import { ScreenHost, type Screen } from './ui/screen';
+import { controlsScreen } from './ui/controlsScreen';
 import {
   disconnectScreen,
   howToScreen,
@@ -23,7 +24,7 @@ import {
 } from './ui/screens';
 import { World } from './world';
 
-export type GameState = 'title' | 'howto' | 'setup' | 'playing' | 'kitchen' | 'wrongdesk' | 'paused' | 'disconnect' | 'results';
+export type GameState = 'title' | 'howto' | 'setup' | 'playing' | 'controls' | 'kitchen' | 'wrongdesk' | 'paused' | 'disconnect' | 'results';
 
 const BEST_KEY = 'julfika.best';
 
@@ -44,6 +45,7 @@ export class Game {
   private clock = 0;
   private resumeTo: GameState = 'playing';
   private snowLayer: HTMLElement;
+  private controlsFrom: 'title' | 'paused' = 'title';
 
   constructor(private root: HTMLElement) {
     const canvas = document.createElement('canvas');
@@ -149,7 +151,7 @@ export class Game {
     this.host.show(screen);
     refreshGlyphs(this.root, this.input.device);
     this.input.clearNav();
-    this.snowLayer.classList.toggle('on', state === 'title' || state === 'howto' || state === 'setup' || state === 'results');
+    this.snowLayer.classList.toggle('on', state === 'title' || state === 'howto' || state === 'setup' || state === 'results' || (state === 'controls' && this.controlsFrom === 'title'));
   }
 
   private best(): number {
@@ -174,12 +176,23 @@ export class Game {
       titleScreen({
         onPlay: () => this.showSetup(),
         onHow: () => this.showHow(),
+        onControls: () => this.openControls('title'),
         onMute: () => this.audio.toggleMute(),
         muted: this.audio.muted,
         best: this.best(),
       }),
       'title',
     );
+  }
+
+  private openControls(from: 'title' | 'paused'): void {
+    this.controlsFrom = from;
+    const back = () => {
+      this.audio.back();
+      if (from === 'title') this.showTitle();
+      else this.openPause();
+    };
+    this.show(controlsScreen(this.input, back), 'controls');
   }
 
   private showHow(): void {
@@ -259,6 +272,7 @@ export class Game {
       pauseScreen({
         onResume: () => this.closeModal(),
         onRestart: () => this.startRound(this.settings),
+        onControls: () => this.openControls('paused'),
         onMenu: () => this.showTitle(),
         onMute: () => this.audio.toggleMute(),
         muted: this.audio.muted,
@@ -310,12 +324,13 @@ export class Game {
         if (this.state !== 'playing') break;
         if (a === 'pause') this.openPause();
         else if (a === 'confirm') this.round.interact();
+        else if (a === 'kick') this.round.interactKick();
       }
       if (this.state === 'playing') this.round.update(dt);
     } else {
       for (const a of nav) this.host.current?.nav(a);
       this.world.update(dt);
-      if (this.state === 'title' || this.state === 'howto' || this.state === 'setup' || this.state === 'results') {
+      if (this.state === 'title' || this.state === 'howto' || (this.state === 'controls' && this.controlsFrom === 'title') || this.state === 'setup' || this.state === 'results') {
         this.cam.orbit(this.clock);
       }
     }

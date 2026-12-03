@@ -47,6 +47,10 @@ export class Player {
     this.group.add(this.rig.group);
   }
 
+  get stepPhase(): number {
+    return this.phase;
+  }
+
   get id(): CharacterId {
     return this.character;
   }

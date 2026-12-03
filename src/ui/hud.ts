@@ -23,6 +23,9 @@ export class Hud {
   private trayEl: HTMLElement;
   private balanceEl: HTMLElement;
   private modeEl: HTMLElement;
+  private staminaEl: HTMLElement;
+  private chaseEl: HTMLElement;
+  private lastChase = '';
   private meter: HTMLCanvasElement;
   private minimap: HTMLCanvasElement;
   private toastTimer = 0;
@@ -46,6 +49,8 @@ export class Hud {
       </div>
       <canvas class="minimap" width="${MAP_W * MAP_PX}" height="${MAP_H * MAP_PX}"></canvas>
       <div class="mode-chip h-mode"></div>
+      <div class="stamina h-stamina"><span>Spring</span><div class="st-bar"><i></i></div><span class="st-key">${g('sprint')}</span></div>
+      <div class="chase h-chase"></div>
       <div class="hud-bottom">
         <div class="balance h-balance">
           <canvas class="meter" width="170" height="170"></canvas>
@@ -70,6 +75,8 @@ export class Hud {
     this.trayEl = q('.h-tray');
     this.balanceEl = q('.h-balance');
     this.modeEl = q('.h-mode');
+    this.staminaEl = q('.h-stamina');
+    this.chaseEl = q('.h-chase');
     this.meter = q('.meter');
     this.minimap = q('.minimap');
     this.mapBase = document.createElement('canvas');
@@ -91,6 +98,7 @@ export class Hud {
     this.lastTrayHtml = '';
     this.lastPrompt = '';
     this.lastObj = '';
+    this.setChase(null);
     this.toastEl.classList.remove('show');
     this.bubbleEl.classList.remove('show');
     this.resultEl.classList.remove('show');
@@ -103,6 +111,23 @@ export class Hud {
   refreshDevice(device: Device): void {
     this.device = device;
     refreshGlyphs(this.root, device);
+  }
+
+  setStamina(frac: number, sprinting: boolean, tired: boolean): void {
+    const bar = this.staminaEl.querySelector('.st-bar i') as HTMLElement;
+    bar.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+    this.staminaEl.classList.toggle('active', sprinting);
+    this.staminaEl.classList.toggle('tired', tired);
+    this.staminaEl.classList.toggle('full', frac >= 0.999 && !sprinting);
+  }
+
+  setChase(htmlText: string | null): void {
+    const v = htmlText ?? '';
+    if (v === this.lastChase) return;
+    this.lastChase = v;
+    this.chaseEl.innerHTML = v;
+    refreshGlyphs(this.chaseEl, this.device);
+    this.chaseEl.classList.toggle('show', !!v);
   }
 
   setTime(seconds: number): void {
@@ -323,7 +348,7 @@ export class Hud {
     }
   }
 
-  drawMinimap(player: { x: number; z: number; heading: number }, names: string[], target: { x: number; z: number } | null, dog: { x: number; z: number } | null, t: number): void {
+  drawMinimap(player: { x: number; z: number; heading: number }, names: string[], target: { x: number; z: number } | null, dog: { x: number; z: number } | null, grinch: { x: number; z: number } | null, t: number): void {
     const ctx = this.minimap.getContext('2d')!;
     ctx.drawImage(this.mapBase, 0, 0);
     const px = (x: number) => (x / CELL) * MAP_PX;
@@ -358,6 +383,15 @@ export class Hud {
       ctx.beginPath();
       ctx.arc(px(dog.x), px(dog.z), 4, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (grinch) {
+      ctx.fillStyle = '#7cb342';
+      ctx.strokeStyle = '#c62828';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px(grinch.x), px(grinch.z), 5 + Math.sin(t * 9) * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     ctx.save();
     ctx.translate(px(player.x), px(player.z));
