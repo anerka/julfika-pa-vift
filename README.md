@@ -36,7 +36,7 @@ Spelet byter automatiskt mellan tangentbords- och kontrollsymboler.
 
 ## Kontoret
 
-Planlösningen följer ritningen med dörrar bara där de är markerade: tre rum längst till vänster mot den långa korridoren, köket överst i mitten (med ett rum under), rummen österut mot det stora julgransrummet och de två höga rummen längst till höger. Det stora rummet längst ned i mitten är stängt (ingen dörr på ritningen). Fyra skrivbord finns i kontorsrummen, aldrig i köket.
+Planlösningen följer ritningen med dörrar bara där de är markerade: tre djupa rum längst till vänster mot den långa korridoren, köket överst i mitten (med två små rum under och ett större längst ned), rummen österut mot det stora julgransrummet och de två höga rummen längst till höger. Fyra skrivbord finns i kontorsrummen, aldrig i köket.
 
 ## GitHub Pages (privat repo)
 

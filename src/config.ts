@@ -35,9 +35,9 @@ export interface DeskDef {
 }
 
 export const DESKS: DeskDef[] = [
-  { x: 2.4, z: 3.2, spotX: 2.4, spotZ: 1.75, room: 'A1' },
-  { x: 2.4, z: 9.4, spotX: 2.4, spotZ: 7.95, room: 'A2' },
-  { x: 2.4, z: 15.7, spotX: 2.4, spotZ: 14.25, room: 'A3' },
+  { x: 2.4, z: 3.4, spotX: 2.4, spotZ: 1.95, room: 'A1' },
+  { x: 2.4, z: 9.1, spotX: 2.4, spotZ: 7.65, room: 'A2' },
+  { x: 2.4, z: 14.7, spotX: 2.4, spotZ: 13.25, room: 'A3' },
   { x: 28.1, z: 7.6, spotX: 28.1, spotZ: 6.15, room: 'T1' },
 ];
 

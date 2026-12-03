@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, GRADES, MAP, parseDifficulty } from '../src/config';
+import { DESKS, DIFFICULTIES, GRADES, MAP, parseDifficulty } from '../src/config';
 import { CELL, DOORS, ROOMS, roomAt } from '../src/layout';
 import { Tray } from '../src/tray';
 import { OrderBook, scoreDelivery } from '../src/orders';
@@ -69,7 +69,7 @@ describe('karta', () => {
     for (const row of MAP) expect(row.length).toBe(MAP[0].length);
   });
 
-  it('har dörrar bara där ritningen visar dem och köket når alla rum utom det stängda lobbyrummet', () => {
+  it('har dörrar bara där ritningen visar dem och köket når alla rum', () => {
     const open = (c: number, r: number) => MAP[r]?.[c] === '.';
     const seen = new Set<string>();
     const start = [Math.floor(15 / CELL), Math.floor(2.5 / CELL)];
@@ -91,10 +91,18 @@ describe('karta', () => {
       const id = roomAt(c, r);
       if (id) reached.add(id);
     }
-    const expected = ROOMS.map((r) => r.id).filter((id) => id !== 'lobby');
-    for (const id of expected) expect(reached.has(id), id).toBe(true);
-    expect(reached.has('lobby')).toBe(false);
-    expect(DOORS).toHaveLength(11);
+    for (const room of ROOMS) expect(reached.has(room.id), room.id).toBe(true);
+    expect(DOORS).toHaveLength(16);
+  });
+
+  it('de tre vänstra rummen är djupare än tidigare och skrivborden ligger i dem', () => {
+    const h = (id: string) => {
+      const r = ROOMS.find((x) => x.id === id)!;
+      return r.y1 - r.y0;
+    };
+    expect(h('A1')).toBe(10);
+    expect(h('A3')).toBe(10);
+    expect(DESKS.slice(0, 3).map((d) => d.room)).toEqual(['A1', 'A2', 'A3']);
   });
 });
 

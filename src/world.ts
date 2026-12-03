@@ -37,6 +37,7 @@ const FLOOR_COLORS: Record<Surface, [number, number]> = {
   A3: [0x2d4f7a, 0x274669],
   hall: [0x8d6a49, 0x836141],
   mid: [0xcdb89a, 0xc2ac8c],
+  den: [0xb89a74, 0xad8f69],
   lobby: [0xb18a5c, 0xa57f52],
   S1: [0x8d6a49, 0x836141],
   S2: [0x8d6a49, 0x836141],
@@ -53,6 +54,7 @@ const WALL_COLORS: Record<Surface, number> = {
   A3: 0xd3dcec,
   hall: 0xefe6d8,
   mid: 0xf2e9d6,
+  den: 0xf0e2cc,
   lobby: 0xf0e6d2,
   S1: 0xefe6d8,
   S2: 0xefe6d8,
@@ -188,9 +190,11 @@ export class World {
     warm(7.8, 13.5, 0xffe2b0);
     warm(2.8, 3.0, 0xcfffd8);
     warm(2.8, 9.2, 0xffd0d0);
-    warm(2.8, 15.4, 0xd0e0ff);
+    warm(2.8, 14.6, 0xd0e0ff);
     warm(14.0, 3.0, 0xfff0d8, 16);
-    warm(13.1, 7.2, 0xffcf9a, 14);
+    warm(15.0, 7.2, 0xffcf9a, 14);
+    warm(14.0, 11.0, 0xffe2b0, 12);
+    warm(13.8, 15.3, 0xffd9a0, 12);
     warm(22.0, 6.0, 0xffe2b0, 14);
     warm(28.1, 5.0, 0xcfffd8, 18);
     warm(36.9, 5.0, 0xffd0d0, 18);
@@ -384,7 +388,7 @@ export class World {
       this.box(0.06, 0.74, 0.8, 0x6d4c41, x - 0.95, 0.37, z);
       this.box(0.06, 0.74, 0.8, 0x6d4c41, x + 0.95, 0.37, z);
       this.box(0.6, 0.62, 0.7, 0x8d6e63, x + 0.65, 0.4, z);
-      this.boxes.push({ minX: x - 1.0, maxX: x + 1.0, minZ: z - 0.45, maxZ: roomBox(d.room).maxZ });
+      this.boxes.push({ minX: x - 1.0, maxX: x + 1.0, minZ: z - 0.45, maxZ: Math.min(roomBox(d.room).maxZ, z + 1.45) });
       this.box(0.62, 0.42, 0.04, 0x212121, x - 0.1, 1.08, z + 0.1);
       this.box(0.56, 0.36, 0.02, 0x4a7fa5, x - 0.1, 1.08, z + 0.13, { emissive: 0x16304a, cast: false });
       this.box(0.08, 0.14, 0.08, 0x212121, x - 0.1, 0.86, z + 0.1);
@@ -408,14 +412,14 @@ export class World {
     });
 
     this.shelf(0.9, 3.4, 1.8);
-    this.shelf(0.9, 9.3, 1.8);
-    this.shelf(0.9, 15.6, 1.8);
-    this.plant(4.55, 4.7);
-    this.plant(4.55, 11.0);
+    this.shelf(0.9, 9.1, 1.8);
+    this.shelf(0.9, 14.7, 1.8);
+    this.plant(4.55, 5.6);
+    this.plant(4.55, 10.8);
     this.plant(4.55, 17.0);
     this.rug(2.8, 3.4, 2.4, 0x7a2a2f);
-    this.rug(2.8, 9.4, 2.4, 0x2f6b4f);
-    this.rug(2.8, 15.7, 2.4, 0xc9a24a);
+    this.rug(2.8, 9.1, 2.4, 0x2f6b4f);
+    this.rug(2.8, 14.7, 2.4, 0xc9a24a);
 
     this.rug(7.8, 9.0, 1.2, 0x9b2d2d, 16.4);
     this.plant(7.8, 1.0);
@@ -423,20 +427,26 @@ export class World {
     this.miniTree(6.15, 6.2);
     this.miniTree(9.45, 5.2);
     this.plant(6.1, 12.8);
-    this.miniTree(9.5, 13.5);
+    this.miniTree(9.45, 12.4);
 
-    this.cyl(1.4, 1.4, 0.02, 0xa23030, 13.1, 0.01, 7.2, 28);
-    this.plant(15.3, 8.35);
-    this.miniTree(11.5, 8.4);
+    this.cyl(1.2, 1.2, 0.02, 0xa23030, 15.0, 0.01, 7.1, 28);
+    this.plant(16.9, 8.3);
+    this.miniTree(16.9, 6.1);
+    this.plant(12.9, 6.0);
 
-    this.sofa(20.15, 12.6, 2.6, 0xb71c1c);
-    this.box(0.8, 0.35, 1.3, 0x8d6e63, 18.7, 0.18, 12.6, { collide: true });
-    this.cyl(0.12, 0.12, 0.2, 0xffffff, 18.7, 0.45, 12.6, 10);
-    this.box(0.8, 1.0, 0.7, 0xcfd8dc, 19.8, 0.5, 10.0, { collide: true });
-    this.box(0.7, 0.04, 0.5, 0x4fc3f7, 19.8, 1.02, 10.0, { emissive: 0x2288cc, cast: false });
-    this.plant(11.15, 12.4);
-    this.miniTree(20.1, 15.0);
-    this.rug(16.0, 13.0, 2.6, 0x2d4f7a, 4.4);
+    this.sofa(16.3, 15.4, 2.6, 0xb71c1c);
+    this.box(0.8, 0.35, 1.3, 0x8d6e63, 14.8, 0.18, 15.4, { collide: true });
+    this.cyl(0.12, 0.12, 0.2, 0xffffff, 14.8, 0.45, 15.4, 10);
+    this.plant(11.2, 17.0);
+    this.miniTree(13.2, 17.1);
+    this.plant(16.4, 13.6);
+    this.rug(13.2, 15.4, 2.6, 0x2d4f7a, 3.2);
+
+    this.shelf(17.2, 11.4, 1.6);
+    this.box(0.8, 1.0, 0.7, 0xcfd8dc, 15.9, 0.5, 10.2, { collide: true });
+    this.box(0.7, 0.04, 0.5, 0x4fc3f7, 15.9, 1.02, 10.2, { emissive: 0x2288cc, cast: false });
+    this.miniTree(16.9, 9.9);
+    this.rug(13.4, 11.2, 2.8, 0x2f6b4f, 2.4);
 
     this.plant(24.0, 0.95);
     this.plant(18.6, 3.5);

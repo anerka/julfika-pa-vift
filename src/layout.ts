@@ -12,6 +12,7 @@ export type RoomId =
   | 'hall'
   | 'kitchen'
   | 'mid'
+  | 'den'
   | 'lobby'
   | 'S1'
   | 'S2'
@@ -29,13 +30,14 @@ export interface Room {
 
 /** Rektanglar i ritningens enheter. Golvet ligger på x0+1..x1-1 och y0+1..y1-1 (cellindex). */
 export const ROOMS: Room[] = [
-  { id: 'A1', x0: 0, y0: 0, x1: 8, y1: 8 },
+  { id: 'A1', x0: 0, y0: 0, x1: 8, y1: 10 },
   { id: 'A2', x0: 0, y0: 10, x1: 8, y1: 18 },
-  { id: 'A3', x0: 0, y0: 20, x1: 8, y1: 28 },
+  { id: 'A3', x0: 0, y0: 18, x1: 8, y1: 28 },
   { id: 'hall', x0: 8, y0: 0, x1: 16, y1: 28 },
   { id: 'kitchen', x0: 16, y0: 0, x1: 28, y1: 8 },
-  { id: 'mid', x0: 16, y0: 8, x1: 25, y1: 14 },
-  { id: 'lobby', x0: 16, y0: 14, x1: 33, y1: 28 },
+  { id: 'mid', x0: 19, y0: 8, x1: 28, y1: 14 },
+  { id: 'den', x0: 16, y0: 14, x1: 28, y1: 20 },
+  { id: 'lobby', x0: 16, y0: 20, x1: 27, y1: 28 },
   { id: 'S1', x0: 28, y0: 0, x1: 40, y1: 4 },
   { id: 'S2', x0: 28, y0: 4, x1: 40, y1: 12 },
   { id: 'T1', x0: 40, y0: 0, x1: 49, y1: 16 },
@@ -58,11 +60,16 @@ export const DOOR_WIDTH = DOOR_CELLS * CELL;
 /** Dörrar sitter bara där de grå markeringarna står på ritningen – inte på varje gemensam vägg. */
 export const DOORS: Door[] = [
   { axis: 'v', at: 8, from: 2, between: ['A1', 'hall'] },
-  { axis: 'v', at: 8, from: 12, between: ['A2', 'hall'] },
+  { axis: 'h', at: 10, from: 3, between: ['A1', 'A2'] },
+  { axis: 'v', at: 8, from: 11, between: ['A2', 'hall'] },
+  { axis: 'h', at: 18, from: 3, between: ['A2', 'A3'] },
   { axis: 'v', at: 8, from: 22, between: ['A3', 'hall'] },
   { axis: 'v', at: 16, from: 2, between: ['hall', 'kitchen'] },
-  { axis: 'v', at: 16, from: 10, between: ['hall', 'mid'] },
-  { axis: 'h', at: 8, from: 21, between: ['kitchen', 'mid'] },
+  { axis: 'v', at: 16, from: 15, between: ['hall', 'den'] },
+  { axis: 'v', at: 16, from: 22, between: ['hall', 'lobby'] },
+  { axis: 'h', at: 8, from: 22, between: ['kitchen', 'mid'] },
+  { axis: 'h', at: 14, from: 20, between: ['mid', 'den'] },
+  { axis: 'h', at: 20, from: 18, between: ['den', 'lobby'] },
   { axis: 'v', at: 28, from: 1, between: ['kitchen', 'S1'] },
   { axis: 'h', at: 4, from: 32, between: ['S1', 'S2'] },
   { axis: 'v', at: 40, from: 1, between: ['S1', 'T1'] },
