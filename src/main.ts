@@ -1,0 +1,9 @@
+import './style.css';
+import { Game } from './game';
+
+const root = document.getElementById('app')!;
+const game = new Game(root);
+
+if (new URLSearchParams(location.search).has('debug')) {
+  (window as unknown as { __game: Game }).__game = game;
+}
